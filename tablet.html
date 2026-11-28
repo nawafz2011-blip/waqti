@@ -45,6 +45,9 @@
   .toast { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: #0f766e; padding: 12px 18px; border-radius: 12px; max-width: 90vw; z-index: 9; text-align: right; }
   .toast b { display: block; }
   .lockban { background: rgba(220,38,38,.18); color: #fecaca; padding: 14px 20px; border-radius: 12px; font-weight: 800; font-size: 1.3rem; text-align: center; }
+  .blockapp { background: linear-gradient(160deg,#1e1b4b,#7f1d1d); }
+  .blockapp .big { font-size: 5rem; }
+  .blockapp .t1 { font-size: 2.2rem; }
   .dlg { position: fixed; inset: 0; background: rgba(4,10,20,.7); display: grid; place-items: center; z-index: 8; }
   .dlg > div { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(440px, 92vw); display: flex; flex-direction: column; gap: 12px; text-align: center; }
   .ok { background: #16a34a !important; color: #fff; } .no { background: #dc2626 !important; color: #fff; } .pri { background: #2563eb !important; color: #fff; }
@@ -61,7 +64,7 @@
   var q = new URLSearchParams(location.search);
   var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
   var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
-  var VERSION = 3;
+  var VERSION = 4;
   var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
   var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
   var app = document.getElementById("app"), aud = document.getElementById("aud");
@@ -130,7 +133,8 @@
     if (!A) return;
     var body = JSON.stringify({ roster: cfg.players.map(function (p) { return p.name; }), players: cfg.players.map(function (p) { return { name: p.name, mins: p.mins, pin: !!p.pin, win: "" }; }),
       settings: { grace_minutes: cfg.grace_minutes, warn_minutes: cfg.warn_minutes, nobody_awake_per_day: 1, day_start_hour: cfg.day_start_hour, last_wait_hours: 2, free_accounts: "" },
-      accounts: [], lock_window: cfg.lock_window || null, device: "tablet" });
+      accounts: [], lock_window: cfg.lock_window || null, device: "tablet",
+      apps: appsList(), blocks: cfg.blocks || {}, apps_ok: !!(NATIVE && NATIVE.apps), usage_ok: !!(NATIVE && NATIVE.usageOk && NATIVE.usageOk()) });
     if (!force && body === lastRoster) return;
     lastRoster = body;
     fbReq("PUT", fk(A + "-roster"), entry(body)).catch(function () {});
@@ -224,11 +228,48 @@
     else if (o.op === "del" && p) { cfg.players = cfg.players.filter(function (x) { return x !== p; }); if (st.active === p.name) endSession(); txt = "حذف " + p.name; }
     else if (o.op === "punish" && p) { st.penalty[p.name] = Date.now() + 7 * 86400000; if (st.blocked.indexOf(p.name) < 0) st.blocked.push(p.name); if (st.active === p.name) endSession(); txt = "⚖️ عقوبة كذب على " + p.name + " (ممنوع لين يسمح له)"; }
     else if (o.op === "settings") { ["grace_minutes", "warn_minutes", "day_start_hour"].forEach(function (k) { if (o.set && o.set[k] != null) cfg[k] = parseInt(o.set[k], 10); }); txt = "غيّر الإعدادات"; }
+    else if (o.op === "blocks") {
+      var nb = {}; Object.keys(o.blocks || {}).forEach(function (k) { if (o.blocks[k] === "a" || o.blocks[k] === "n") nb[k] = o.blocks[k]; });
+      cfg.blocks = nb; persist(); pushBlocks();
+      var cnt = Object.keys(nb).length;
+      txt = "🚫 غيّر التطبيقات الممنوعة (" + cnt + " ممنوع)";
+      if (cnt && !(NATIVE && NATIVE.usageOk && NATIVE.usageOk())) { adminMsg("الكبير " + txt + " (التابلت)"); publishRoster(true);
+        reply(id, "✅ انحفظ، بس المنع ما يشتغل لين تفعّل «٨) الوصول لبيانات الاستخدام» في التابلت (👑 الكبير ← ⚙️ الإعدادات والتجهيز)"); return; }
+    }
     else if (o.op === "lockwin") {
       if (o.clear) { delete cfg.lock_window; txt = "شال قفل التابلت"; }
       else { cfg.lock_window = { from: o.from, until: o.until }; txt = "⛔ قفل التابلت لين " + h12(new Date(o.until)); if (lockUntil() && st.active) endSession("⛔ الكبير قفل التابلت"); }
     } else { reply(id, "❌ ما تنفذ"); return; }
-    adminMsg("الكبير " + txt + " (التابلت)"); reply(id, "✅ تم");
+    adminMsg("الكبير " + txt + " (التابلت)"); reply(id, "✅ تم"); publishRoster(true);
+  }
+
+  // ======== منع التطبيقات ========
+  var appsCache = null, appsAt = 0, lastBlocked = null, blockedApp = null, blockMsgAt = {};
+  function appsList() {
+    if (!NATIVE || !NATIVE.apps) return [];
+    if (!appsCache || Date.now() - appsAt > 300000) { try { appsCache = JSON.parse(NATIVE.apps()); } catch (e) { appsCache = []; } appsAt = Date.now(); }
+    return appsCache;
+  }
+  function pushBlocks() {        // «a» ممنوع دايم، «n» ممنوع لما ما عنده وقت يلعب
+    if (!NATIVE || !NATIVE.setBlocked) return;
+    var b = cfg.blocks || {}, playing = st.active && !lockUntil() && st.grace == null;
+    var list = Object.keys(b).filter(function (k) { return b[k] === "a" || (b[k] === "n" && !playing); }).sort().join(",");
+    if (list !== lastBlocked) { lastBlocked = list; NATIVE.setBlocked(list); }
+  }
+  window.onBlockedApp = function (p, n) {
+    var b = (cfg && cfg.blocks || {})[p];
+    blockedApp = { n: n, why: b === "n" ? "تقدر تفتحه بس وأنت عندك وقت لعب" : "الكبير منع هذا التطبيق" };
+    if (!blockMsgAt[p] || Date.now() - blockMsgAt[p] > 600000) { blockMsgAt[p] = Date.now(); adminMsg("🚫 أحد حاول يفتح «" + n + "» على التابلت (ممنوع)" + (st.active ? " · اللاعب: " + st.active : "")); }
+    render();
+  };
+  function renderBlockedApp() {
+    setMode("full");
+    var s = el("div", "screen blockapp");
+    s.appendChild(el("div", "big", "🚫"));
+    s.appendChild(el("div", "t1", "«" + blockedApp.n + "» ممنوع"));
+    s.appendChild(el("div", "muted", blockedApp.why));
+    var b = el("button", "pri", "↩ رجوع"); b.onclick = function () { blockedApp = null; render(); };
+    s.appendChild(b); app.appendChild(s);
   }
 
   // ======== الجلسة ========
@@ -329,6 +370,7 @@
     if (prayer) return renderPrayer();
     if (elderOpen) return renderElder();
     if (say) return renderSay();
+    if (blockedApp) return renderBlockedApp();
     if (st.active && !lockUntil()) return renderBubble();
     renderLock();
   }
@@ -547,6 +589,7 @@
       if (uv > 0 && load(K + "-updmsg", 0) !== uv) { save(K + "-updmsg", uv); adminMsg("⬆️ فيه تحديث لتطبيق التابلت (نسخة " + uv + "). في التابلت: «👑 الكبير» ← رمزك ← «⬆️ ثبّت تحديث التطبيق»"); }
     }
     if (st.active) publishStatus(false);
+    pushBlocks();
     checkPrayer();
     if (prayer) syncPrayer();
     else if (!say && !document.querySelector(".dlg")) render();

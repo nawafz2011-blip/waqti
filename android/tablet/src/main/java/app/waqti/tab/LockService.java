@@ -36,6 +36,14 @@ import java.nio.charset.StandardCharsets;
 import java.io.OutputStream;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.app.AppOpsManager;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Arrays;
 
 /**
  * شاشة وقتي فوق كل التطبيقات: صفحة tablet.html (من الموقع، فتتحدث بروحها) داخل نافذة فوق كل شي.
@@ -72,6 +80,9 @@ public class LockService extends Service {
             registerScreen();
             ui.postDelayed(this::checkUpdate, 30 * 60 * 1000L);
             new Thread(this::checkApk).start();
+            blocked = new HashSet<>(Arrays.asList(prefs(this).getString("blocked", "").split(",")));
+            blocked.remove("");
+            new Thread(this::watchApps).start();
         }
         return START_STICKY;
     }
@@ -138,7 +149,18 @@ public class LockService extends Service {
 
     class Bridge {
         @JavascriptInterface public void setMode(String m) { ui.post(() -> applyMode(m == null ? "full" : m)); }
-        @JavascriptInterface public int version() { return 3; }
+        @JavascriptInterface public int version() { return 4; }
+        /** كل التطبيقات اللي لها أيقونة في التابلت: [{p: الحزمة, n: الاسم}] */
+        @JavascriptInterface public String apps() { return appList(); }
+        /** التطبيقات الممنوعة الحين (الصفحة تحسبها: «ممنوع دايم» + «بدون وقت» لما ما أحد يلعب) */
+        @JavascriptInterface public void setBlocked(String csv) {
+            Set<String> s = new HashSet<>(Arrays.asList((csv == null ? "" : csv).split(",")));
+            s.remove(""); s.remove(getPackageName());
+            blocked = s;
+            prefs(LockService.this).edit().putString("blocked", csv == null ? "" : csv).apply();
+        }
+        /** هل خطوة ٨ (الوصول لبيانات الاستخدام) متفعّلة */
+        @JavascriptInterface public boolean usageOk() { return usageAllowed(LockService.this); }
         /** رقم التحديث الجاهز للتثبيت (0 = ما فيه) */
         @JavascriptInterface public int updateReady() { return apkReady; }
         /** الكبير ضغط «ثبّت التحديث» (بعد رمزه) */
@@ -265,6 +287,73 @@ public class LockService extends Service {
                 try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                 catch (Exception ignored) { }
             });
+        }
+    }
+
+    // ===== منع التطبيقات =====
+    private volatile Set<String> blocked = new HashSet<>();
+
+    static boolean usageAllowed(Context c) {
+        try {
+            AppOpsManager ao = (AppOpsManager) c.getSystemService(APP_OPS_SERVICE);
+            int m = Build.VERSION.SDK_INT >= 29
+                    ? ao.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), c.getPackageName())
+                    : ao.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), c.getPackageName());
+            return m == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) { return false; }
+    }
+
+    private String appList() {
+        try {
+            PackageManager pm = getPackageManager();
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            java.util.TreeMap<String, String> m = new java.util.TreeMap<>();
+            for (ResolveInfo r : pm.queryIntentActivities(i, 0)) {
+                String p = r.activityInfo.packageName;
+                if (p.equals(getPackageName())) continue;
+                m.put(r.loadLabel(pm).toString() + "\u0000" + p, p);
+            }
+            org.json.JSONArray a = new org.json.JSONArray();
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (java.util.Map.Entry<String, String> e : m.entrySet()) {
+                if (!seen.add(e.getValue())) continue;
+                a.put(new org.json.JSONObject().put("p", e.getValue()).put("n", e.getKey().substring(0, e.getKey().indexOf('\u0000'))));
+            }
+            return a.toString();
+        } catch (Exception e) { return "[]"; }
+    }
+
+    private String label(String p) {
+        try { PackageManager pm = getPackageManager(); return pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString(); }
+        catch (Exception e) { return p; }
+    }
+
+    /** كل ثانية: أي تطبيق قدام؟ لو ممنوع نرجّعه للشاشة الرئيسية ونطلّع «ممنوع» */
+    private void watchApps() {
+        UsageStatsManager us = (UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
+        String fg = null; long from = System.currentTimeMillis() - 60000, kickedAt = 0;
+        while (true) {
+            try {
+                Thread.sleep(800);
+                if (us == null || !usageAllowed(this)) { from = System.currentTimeMillis() - 60000; continue; }
+                long now = System.currentTimeMillis();
+                UsageEvents ev = us.queryEvents(from, now);
+                UsageEvents.Event e = new UsageEvents.Event();
+                while (ev.hasNextEvent()) {
+                    ev.getNextEvent(e);
+                    if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) fg = e.getPackageName();
+                }
+                from = now - 1000;
+                Set<String> b = blocked;
+                if (fg != null && b.contains(fg) && now - kickedAt > 1500) {
+                    kickedAt = now;
+                    final String p = fg, n = label(fg);
+                    ui.post(() -> {
+                        try { startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+                        if (web != null) web.evaluateJavascript("window.onBlockedApp && window.onBlockedApp(" + org.json.JSONObject.quote(p) + "," + org.json.JSONObject.quote(n) + ")", null);
+                    });
+                }
+            } catch (Exception ignored) { }
         }
     }
 

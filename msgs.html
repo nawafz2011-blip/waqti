@@ -92,6 +92,15 @@
   .sp-p .top { display:flex; justify-content:space-between; gap:8px; font-weight:700; }
   .sp-p .top span:last-child { color:var(--muted, #94a3b8); font-weight:400; font-size:.92rem; }
   .sp-p .acts { display:flex; gap:6px; flex-wrap:wrap; }
+  #apbox { display:flex; flex-direction:column; gap:8px; }
+  #apbox[hidden] { display:none; }
+  .sp-note { color:var(--muted); font-size:.85rem; }
+  .ap { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); }
+  .ap .ic { width:32px; height:32px; border-radius:8px; display:grid; place-items:center; font-weight:800; color:#fff; flex:none; }
+  .ap .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex:none; }
+  .seg button { font:inherit; font-size:.75rem; border:0; background:transparent; color:var(--muted); padding:6px 7px; cursor:pointer; }
+  .seg button.on.a { background:#dc2626; color:#fff; } .seg button.on.n { background:#d97706; color:#fff; } .seg button.on.o { background:#059669; color:#fff; }
   .fld { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.95rem; }
   .fld input, .fld select { width:120px; flex:0 0 auto; padding:9px; border-radius:8px; border:0; font:inherit; text-align:center; }
   .fld .hm { display:flex; gap:6px; } .fld .hm input { width:64px; }
@@ -187,6 +196,12 @@
         <label class="fld chk" id="pf_nopin_l"><input id="pf_nopin" type="checkbox"> شيل رمزه (يلعب بدون رمز)</label>
         <label class="fld">حساب ويندوز حقه <select id="pf_win"></select></label>
         <div class="row"><button id="pf_save" class="b go" type="button">حفظ</button><button id="pf_cancel" class="b" type="button">إلغاء</button></div>
+      </div>
+      <div id="apbox" hidden>
+        <div class="sp-h">🚫 التطبيقات الممنوعة</div>
+        <div class="sp-note">«بدون وقت» = يقدر يفتحه بس وهو عنده وقت لعب</div>
+        <div id="aplist"></div>
+        <button id="ap_save" class="b go" type="button">💾 حفظ التطبيقات الممنوعة</button>
       </div>
       <div class="sp-h">⏱ عام</div>
       <label class="fld">المهلة بعد ما يخلص الوقت (دقايق) <input id="s_grace_minutes" type="text" inputmode="numeric"></label>
@@ -516,7 +531,41 @@
         box.appendChild(top); box.appendChild(acts); splist.appendChild(box);
       });
       if (fill) SKEYS.forEach(function (k) { var v = cfgInfo.settings[k]; document.getElementById("s_" + k).value = v == null ? "" : v; });
+      drawApps(fill);
     }
+    // 🚫 التطبيقات الممنوعة (التابلت بس): القائمة تجي من التابلت نفسه
+    var apbox = document.getElementById("apbox"), aplist = document.getElementById("aplist"), apSel = null;
+    function drawApps(fill) {
+      if (DEV !== "tab" || !cfgInfo) return;
+      apbox.hidden = false;
+      if (!cfgInfo.apps_ok) { aplist.innerHTML = '<div class="st bad">لازم تحدّث تطبيق التابلت أول (👑 الكبير ← ⬆️ ثبّت تحديث التطبيق)</div>'; document.getElementById("ap_save").hidden = true; return; }
+      document.getElementById("ap_save").hidden = false;
+      if (fill || !apSel) apSel = JSON.parse(JSON.stringify(cfgInfo.blocks || {}));
+      aplist.innerHTML = "";
+      if (!cfgInfo.usage_ok) { var w = document.createElement("div"); w.className = "st bad"; w.textContent = "⚠️ في التابلت فعّل «٨) الوصول لبيانات الاستخدام» عشان المنع يشتغل"; aplist.appendChild(w); }
+      var cols = ["#dc2626", "#2563eb", "#16a34a", "#7c3aed", "#d97706", "#0891b2", "#db2777"];
+      (cfgInfo.apps || []).forEach(function (a) {
+        var r = document.createElement("div"); r.className = "ap";
+        var ic = document.createElement("div"); ic.className = "ic"; ic.textContent = (a.n || "?").trim().charAt(0);
+        var h = 0; for (var i = 0; i < a.p.length; i++) h = (h * 31 + a.p.charCodeAt(i)) >>> 0; ic.style.background = cols[h % cols.length];
+        var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = a.n;
+        var seg = document.createElement("div"); seg.className = "seg";
+        [["a", "ممنوع دايم"], ["n", "بدون وقت"], ["o", "مسموح"]].forEach(function (x) {
+          var b = document.createElement("button"); b.type = "button"; b.textContent = x[1];
+          b.className = x[0] + ((apSel[a.p] || "o") === x[0] ? " on" : "");
+          b.onclick = function () { if (x[0] === "o") delete apSel[a.p]; else apSel[a.p] = x[0]; drawApps(false); };
+          seg.appendChild(b);
+        });
+        r.appendChild(ic); r.appendChild(nm); r.appendChild(seg); aplist.appendChild(r);
+      });
+      if (!(cfgInfo.apps || []).length) { var e = document.createElement("div"); e.className = "st"; e.textContent = "ننتظر قائمة التطبيقات من التابلت…"; aplist.appendChild(e); }
+    }
+    document.getElementById("ap_save").onclick = function () {
+      if (!apSel) return;
+      var names = {}; (cfgInfo.apps || []).forEach(function (a) { names[a.p] = a.n; });
+      var bl = Object.keys(apSel).map(function (k) { return (names[k] || k) + (apSel[k] === "n" ? " (بدون وقت)" : ""); });
+      confirmCfg({ op: "blocks", blocks: apSel }, "🚫 تحفظ التطبيقات الممنوعة؟ " + (bl.length ? bl.join("، ") : "(ولا شي ممنوع)"));
+    };
     function openForm(p) {
       editing = p; pform.hidden = false;
       document.getElementById("pformt").textContent = p ? "✏️ تعديل " + p.name : "➕ لاعب جديد";

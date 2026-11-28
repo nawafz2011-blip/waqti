@@ -107,6 +107,10 @@ public class MainActivity extends Activity {
         boolean canInstall = Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
         step("٧)", "السماح بتثبيت التحديثات", canInstall, "عشان التحديثات تتثبت بضغطة وحدة من شاشة الكبير", () ->
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
+        step("٨)", "الوصول لبيانات الاستخدام", LockService.usageAllowed(this), "عشان وقتي يعرف أي تطبيق مفتوح ويمنع الممنوع", () -> {
+            try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+        });
         if (overlay) {
             LockService.start(this);
             box.addView(text("✅ وقتي شغال على التابلت.", 18, Color.parseColor("#34d399")));
