@@ -322,10 +322,12 @@
   var freeUntil = 0;
   function render() {
     if (document.querySelector(".dlg")) return;
+    if (elderOpen && document.getElementById("elder")) return;      // شاشة الكبير مفتوحة: ما نعيد رسمها كل ثانية
     app.innerHTML = "";
     if (Date.now() < freeUntil && !prayer && !say) { setMode("hidden"); return; }
     if (!cfg || !cfg.admin_pin) return renderSetup();
     if (prayer) return renderPrayer();
+    if (elderOpen) return renderElder();
     if (say) return renderSay();
     if (st.active && !lockUntil()) return renderBubble();
     renderLock();
@@ -374,13 +376,7 @@
       if (!v) return render();
       hashPin(vals[0]).then(function (h) {
         if (h !== cfg.admin_pin) { toast("الرمز غلط", "", "#dc2626"); adminMsg("⚠️ أحد كتب رمز الكبير غلط على التابلت"); return render(); }
-        ask("وش تبي؟", [{ label: "اسم اللاعب (للوقت الإضافي)" }, { label: "كم دقيقة؟", num: true }], [["➕ أضف وقت", "add", "ok"], ["🔓 افتح التابلت (بدون حد) 10 دقايق", "free"], ["إلغاء", null]], function (a, vals2) {
-          if (a === "add") { var n = vals2[0].trim(), m = parseInt(norm(vals2[1]), 10) || 0;
-            if (!player(n) || m <= 0) { toast("اكتب اسم لاعب ودقايق", "", "#dc2626"); return render(); }
-            st.bonus[n] = (st.bonus[n] || 0) + m * 60; persist(); adminMsg("✅ الكبير أعطى " + n + " " + dur(m) + " على التابلت"); publishStatus(true); render(); }
-          else if (a === "free") { freeUntil = Date.now() + 600000; adminMsg("👑 الكبير فتح التابلت 10 دقايق بدون حد"); render(); }
-          else render();
-        });
+        elderOpen = true; elderAt = Date.now(); render();
       });
     });
   }
@@ -429,22 +425,52 @@
     if (say.audio) { var rp = el("button", null, "🔊 عيد"); rp.onclick = function () { aud.currentTime = 0; aud.play().catch(function () {}); }; row.appendChild(rp); }
     box.appendChild(row); s.appendChild(box); app.appendChild(s);
   }
+  // محرر اللاعبين (التابلت له لاعبينه لحاله، ما ناخذهم من الكمبيوتر)
+  function playersEditor(list, onChange) {
+    var wrap = el("div"); wrap.style.cssText = "width:min(560px,92vw);display:flex;flex-direction:column;gap:8px";
+    function draw() {
+      wrap.innerHTML = "";
+      list.forEach(function (p, i) {
+        var r = el("div", "row"); r.style.cssText = "margin:0;justify-content:space-between;align-items:center;background:#131c30;border-radius:12px;padding:8px 12px";
+        r.appendChild(el("b", null, p.name)); r.appendChild(el("span", "muted", dur(p.mins) + " باليوم"));
+        var x = el("button", "no", "حذف"); x.style.padding = "6px 12px"; x.onclick = function () { list.splice(i, 1); draw(); onChange(); }; r.appendChild(x);
+        wrap.appendChild(r);
+      });
+      var add = el("div", "row"); add.style.margin = "0";
+      var nm = el("input"), hh = el("input"), mm = el("input");
+      nm.placeholder = "اسم اللاعب"; hh.placeholder = "ساعات"; mm.placeholder = "دقايق"; hh.inputMode = mm.inputMode = "numeric";
+      nm.style.width = "46%"; hh.style.width = mm.style.width = "22%";
+      var b = el("button", "pri", "➕ أضف");
+      b.onclick = function () {
+        var n = nm.value.trim(), t = (parseInt(norm(hh.value || "0"), 10) || 0) * 60 + (parseInt(norm(mm.value || "0"), 10) || 0);
+        if (!n || t <= 0 || t > 1440 || list.some(function (p) { return p.name === n; })) { nm.focus(); return; }
+        list.push({ name: n, mins: t, pin: "" }); draw(); onChange();
+      };
+      [nm, hh, mm, b].forEach(function (x) { add.appendChild(x); });
+      wrap.appendChild(add);
+    }
+    draw();
+    return wrap;
+  }
   function renderSetup() {
     setMode("full");
     var s = el("div", "screen");
+    s.style.overflowY = "auto"; s.style.justifyContent = "flex-start"; s.style.paddingTop = "40px";
     s.appendChild(el("div", "t1", "⏱ وقتي · إعداد التابلت"));
-    if (!A) { s.appendChild(el("p", "note", "افتح تطبيق «وقتي للتابلت» والصق فيه «رابط المنظم» من البرنامج.")); app.appendChild(s); return; }
-    s.appendChild(el("p", "note", "التابلت له وقته وإعداداته لحاله (منفصل عن الكمبيوتر). بناخذ أسماء اللاعبين من الكمبيوتر، وتقدر تغيّرها بعدين من جوالك (⚙️ الإعدادات وأنت مختار «التابلت»)."));
+    if (!A) { s.appendChild(el("p", "note", "افتح تطبيق «وقتي للتابلت» والصق فيه «رابط المنظم».")); app.appendChild(s); return; }
+    s.appendChild(el("p", "note", "التابلت له لاعبينه ووقته وإعداداته لحاله (مو مربوط بالكمبيوتر). تقدر تغيّرها بعدين من هنا أو من جوالك وأنت مختار «📱 التابلت»."));
+    s.appendChild(el("b", null, "١) اللاعبين على التابلت"));
+    var list = [];
+    s.appendChild(playersEditor(list, function () {}));
+    s.appendChild(el("b", null, "٢) رمز الكبير للتابلت"));
     var pin1 = el("input"), pin2 = el("input"); pin1.type = pin2.type = "password"; pin1.inputMode = pin2.inputMode = "numeric";
-    pin1.placeholder = "رمز الكبير للتابلت"; pin2.placeholder = "أعد الرمز"; pin1.style.maxWidth = pin2.style.maxWidth = "360px";
+    pin1.placeholder = "رمز الكبير"; pin2.placeholder = "أعد الرمز"; pin1.style.maxWidth = pin2.style.maxWidth = "360px";
     var go = el("button", "pri", "ابدأ"), msg = el("div", "muted");
     go.onclick = function () {
+      if (!list.length) { msg.textContent = "أضف لاعب واحد على الأقل"; return; }
       if (!pin1.value.trim() || norm(pin1.value) !== norm(pin2.value)) { msg.textContent = "الرمزين لازم يكونون نفس بعض"; return; }
-      msg.textContent = "يجيب الأسماء...";
-      Promise.all([hashPin(pin1.value), fbReq("GET", fk(BASE + "-roster")).catch(function () { return null; })]).then(function (r) {
-        var names = []; try { names = JSON.parse(r[1].m).players || []; } catch (e) {}
-        cfg = { admin_pin: r[0], players: names.map(function (p) { return { name: p.name, mins: p.mins || 120, pin: "" }; }), grace_minutes: 5, warn_minutes: 10, day_start_hour: 4 };
-        if (!cfg.players.length) cfg.players = [{ name: "اللاعب 1", mins: 120, pin: "" }];
+      hashPin(pin1.value).then(function (h) {
+        cfg = { admin_pin: h, players: list, grace_minutes: 5, warn_minutes: 10, day_start_hour: 4 };
         st = freshState(); persist(); publishRoster(true); publishStatus(true); publishWeek(); backup();
         adminMsg("📱 تجهّز التابلت وصار مربوط بجوالك");
         render();
@@ -453,6 +479,40 @@
     [pin1, pin2, go, msg].forEach(function (x) { s.appendChild(x); });
     app.appendChild(s);
   }
+  // شاشة الكبير على التابلت (بعد الرمز): وقت إضافي، اللاعبين، والتجهيز
+  var elderOpen = false;
+  function renderElder() {
+    setMode("full");
+    var s = el("div", "screen");
+    s.style.overflowY = "auto"; s.style.justifyContent = "flex-start"; s.style.paddingTop = "40px";
+    s.id = "elder";
+    s.appendChild(el("div", "t1", "👑 الكبير · التابلت"));
+    var row = el("div", "row");
+    var setup = el("button", "pri", "⚙️ الإعدادات والتجهيز (الصلاحيات)");
+    setup.onclick = function () { if (NATIVE && NATIVE.openSetup) { freeUntil = Date.now() + 300000; elderOpen = false; NATIVE.openSetup(); render(); } else toast("هذا في تطبيق التابلت بس", "", "#2563eb"); };
+    var free = el("button", null, "🔓 افتح التابلت 10 دقايق بدون حد");
+    free.onclick = function () { freeUntil = Date.now() + 600000; elderOpen = false; adminMsg("👑 الكبير فتح التابلت 10 دقايق بدون حد"); render(); };
+    var back = el("button", null, "رجوع");
+    back.onclick = function () { elderOpen = false; persist(); publishRoster(true); render(); };
+    [setup, free, back].forEach(function (x) { row.appendChild(x); });
+    s.appendChild(row);
+    s.appendChild(el("b", null, "➕ وقت إضافي"));
+    var xr = el("div", "row"); xr.style.margin = "0";
+    cfg.players.forEach(function (p) {
+      [15, 30, 60].forEach(function (m) {
+        var b = el("button", null, p.name + " +" + m); b.onclick = function () { st.bonus[p.name] = (st.bonus[p.name] || 0) + m * 60; persist();
+          adminMsg("✅ الكبير أعطى " + p.name + " " + dur(m) + " على التابلت"); publishStatus(true); toast("✅ " + p.name + " +" + dur(m), "", "#16a34a"); };
+        xr.appendChild(b);
+      });
+    });
+    s.appendChild(xr);
+    s.appendChild(el("b", null, "👥 اللاعبين على التابلت"));
+    s.appendChild(playersEditor(cfg.players, function () { persist(); publishRoster(true); }));
+    app.appendChild(s);
+  }
+  setInterval(function () { if (elderOpen && Date.now() - elderAt > 300000) { elderOpen = false; render(); } }, 5000);
+  var elderAt = 0;
+  window.relock = function () { freeUntil = 0; render(); };     // التطبيق يقول: سكّر الإعدادات، رجّع القفل
 
   // ======== كل ثانية ========
   var screenOn = true, tick = 0;

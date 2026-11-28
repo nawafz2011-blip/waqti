@@ -59,6 +59,10 @@ public class LockService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         foreground();
+        if (intent != null && "relock".equals(intent.getAction()) && web != null) {     // رجع من الإعدادات: نرجّع القفل
+            web.evaluateJavascript("window.relock && window.relock()", null);
+            return START_STICKY;
+        }
         if (web == null && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
             makeWindow();
             new Thread(this::firstLoad).start();
@@ -124,7 +128,14 @@ public class LockService extends Service {
 
     class Bridge {
         @JavascriptInterface public void setMode(String m) { ui.post(() -> applyMode(m == null ? "full" : m)); }
-        @JavascriptInterface public int version() { return 1; }
+        @JavascriptInterface public int version() { return 2; }
+        /** الكبير ضغط «الإعدادات والتجهيز» (بعد رمزه): نخفي وقتي شوي ونفتح شاشة الصلاحيات */
+        @JavascriptInterface public void openSetup() {
+            ui.post(() -> {
+                applyMode("hidden");
+                startActivity(new Intent(LockService.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            });
+        }
     }
 
     private String pageUrl() {
