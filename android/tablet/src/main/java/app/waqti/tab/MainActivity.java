@@ -104,6 +104,9 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
             else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
         });
+        boolean canInstall = Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+        step("٧)", "السماح بتثبيت التحديثات", canInstall, "عشان التحديثات تتثبت بضغطة وحدة من شاشة الكبير", () ->
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
         if (overlay) {
             LockService.start(this);
             box.addView(text("✅ وقتي شغال على التابلت.", 18, Color.parseColor("#34d399")));

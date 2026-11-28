@@ -33,6 +33,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.io.OutputStream;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageInfo;
 
 /**
  * شاشة وقتي فوق كل التطبيقات: صفحة tablet.html (من الموقع، فتتحدث بروحها) داخل نافذة فوق كل شي.
@@ -68,6 +71,7 @@ public class LockService extends Service {
             new Thread(this::firstLoad).start();
             registerScreen();
             ui.postDelayed(this::checkUpdate, 30 * 60 * 1000L);
+            new Thread(this::checkApk).start();
         }
         return START_STICKY;
     }
@@ -134,7 +138,13 @@ public class LockService extends Service {
 
     class Bridge {
         @JavascriptInterface public void setMode(String m) { ui.post(() -> applyMode(m == null ? "full" : m)); }
-        @JavascriptInterface public int version() { return 2; }
+        @JavascriptInterface public int version() { return 3; }
+        /** رقم التحديث الجاهز للتثبيت (0 = ما فيه) */
+        @JavascriptInterface public int updateReady() { return apkReady; }
+        /** الكبير ضغط «ثبّت التحديث» (بعد رمزه) */
+        @JavascriptInterface public void installUpdate() {
+            ui.post(() -> { applyMode("hidden"); new Thread(LockService.this::installApk).start(); });
+        }
         /** الكبير ضغط «الإعدادات والتجهيز» (بعد رمزه): نخفي وقتي شوي ونفتح شاشة الصلاحيات */
         @JavascriptInterface public void openSetup() {
             ui.post(() -> {
@@ -194,6 +204,69 @@ public class LockService extends Service {
     }
     private static void save(File f, String s) { try (FileOutputStream o = new FileOutputStream(f)) { o.write(s.getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { } }
     private static String read(File f) { try (InputStream in = new java.io.FileInputStream(f)) { return new String(readAll(in), StandardCharsets.UTF_8); } catch (Exception e) { return ""; } }
+
+    // ===== تحديث التطبيق: ينزل بروحه، والتثبيت بضغطة من الكبير =====
+    static final String REL = "https://github.com/nawafz2011-blip/waqti/releases/download/apk/";
+    private volatile int apkReady = 0;
+
+    private int myVersion() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
+        } catch (Exception e) { return 0; }
+    }
+
+    private void checkApk() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(REL + "version.json").openConnection();
+            c.setConnectTimeout(10000); c.setReadTimeout(20000);
+            String js = new String(readAll(c.getInputStream()), StandardCharsets.UTF_8);
+            int latest = new org.json.JSONObject(js).optInt("tablet", 0);
+            File f = new File(getFilesDir(), "update.apk");
+            if (latest > myVersion()) {
+                if (!f.exists() || prefs(this).getInt("apk_ver", 0) != latest) {
+                    HttpURLConnection d = (HttpURLConnection) new URL(REL + "waqti-tablet.apk").openConnection();
+                    d.setConnectTimeout(10000); d.setReadTimeout(60000);
+                    byte[] b = readAll(d.getInputStream());
+                    if (b.length < 10000) return;
+                    try (FileOutputStream o = new FileOutputStream(f)) { o.write(b); }
+                    prefs(this).edit().putInt("apk_ver", latest).apply();
+                }
+                apkReady = latest;
+            } else {
+                apkReady = 0;
+                if (f.exists()) f.delete();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            ui.postDelayed(() -> new Thread(this::checkApk).start(), 6 * 3600 * 1000L);
+        }
+    }
+
+    private void installApk() {
+        try {
+            File f = new File(getFilesDir(), "update.apk");
+            PackageInstaller pi = getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            int id = pi.createSession(sp);
+            try (PackageInstaller.Session s = pi.openSession(id)) {
+                try (OutputStream out = s.openWrite("waqti", 0, f.length()); InputStream in = new java.io.FileInputStream(f)) {
+                    byte[] b = new byte[65536]; int n;
+                    while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                    s.fsync(out);
+                }
+                Intent i = new Intent(this, InstallReceiver.class);
+                int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                s.commit(PendingIntent.getBroadcast(this, id, i, fl).getIntentSender());
+            }
+        } catch (Exception e) {
+            // ما قدر: نفتح صفحة السماح بتثبيت التطبيقات
+            ui.post(() -> {
+                try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (Exception ignored) { }
+            });
+        }
+    }
 
     /** الشاشة طفت/اشتغلت: الوقت ما ينحسب والشاشة طافية */
     private void registerScreen() {

@@ -20,6 +20,7 @@ jobs:
       - run: |
           cp android/app/build/outputs/apk/release/app-release.apk waqti.apk
           cp android/tablet/build/outputs/apk/release/tablet-release.apk waqti-tablet.apk
+          echo '{"tablet": ${{ github.run_number }}, "phone": ${{ github.run_number }}}' > version.json
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: apk
@@ -29,4 +30,5 @@ jobs:
           files: |
             waqti.apk
             waqti-tablet.apk
+            version.json
           make_latest: true

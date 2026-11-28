@@ -61,7 +61,7 @@
   var q = new URLSearchParams(location.search);
   var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
   var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
-  var VERSION = 2;
+  var VERSION = 3;
   var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
   var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
   var app = document.getElementById("app"), aud = document.getElementById("aud");
@@ -357,7 +357,9 @@
     s.appendChild(cards);
     var row = el("div", "row"), elder = el("button", null, "👑 الكبير (وقت إضافي / إعدادات)");
     elder.onclick = elderMenu; row.appendChild(elder); s.appendChild(row);
-    s.appendChild(el("div", "muted", "النسخة " + VERSION));
+    var av = NATIVE && NATIVE.version ? " · التطبيق " + NATIVE.version() : "";
+    var ur = NATIVE && NATIVE.updateReady && NATIVE.updateReady() > 0 ? " · ⬆️ فيه تحديث (للكبير)" : "";
+    s.appendChild(el("div", "muted", "النسخة " + VERSION + av + ur));
     app.appendChild(s);
   }
   function choose(n) {
@@ -495,6 +497,12 @@
     var back = el("button", null, "رجوع");
     back.onclick = function () { elderOpen = false; persist(); publishRoster(true); render(); };
     [setup, free, back].forEach(function (x) { row.appendChild(x); });
+    var upd = NATIVE && NATIVE.updateReady ? NATIVE.updateReady() : 0;
+    if (upd > 0) {      // تحديث للتطبيق نزل بروحه: ضغطة وحدة وتثبيت
+      var ub = el("button", "ok", "⬆️ ثبّت تحديث التطبيق (نسخة " + upd + ")");
+      ub.onclick = function () { freeUntil = Date.now() + 180000; elderOpen = false; render(); NATIVE.installUpdate(); };
+      row.appendChild(ub);
+    }
     s.appendChild(row);
     s.appendChild(el("b", null, "➕ وقت إضافي"));
     var xr = el("div", "row"); xr.style.margin = "0";
@@ -534,6 +542,10 @@
     }
     if (++tick % 10 === 0) { persist(); publishRoster(); publishWeek(); }
     if (tick % 120 === 0) backup();
+    if (tick % 60 === 5 && NATIVE && NATIVE.updateReady) {          // نبلّغ الكبير مرة وحدة لكل تحديث
+      var uv = NATIVE.updateReady();
+      if (uv > 0 && load(K + "-updmsg", 0) !== uv) { save(K + "-updmsg", uv); adminMsg("⬆️ فيه تحديث لتطبيق التابلت (نسخة " + uv + "). في التابلت: «👑 الكبير» ← رمزك ← «⬆️ ثبّت تحديث التطبيق»"); }
+    }
     if (st.active) publishStatus(false);
     checkPrayer();
     if (prayer) syncPrayer();
