@@ -94,6 +94,12 @@ public class LockService extends Service {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // الحجم ثابت 1:1 (ما يصغّر الصفحة لما تصغر النافذة للعداد)
+        s.setUseWideViewPort(false);
+        s.setLoadWithOverviewMode(false);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        web.setInitialScale(Math.round(getResources().getDisplayMetrics().density * 100));
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Bridge(), "WaqtiTab");
         int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
