@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>وقتي · التابلت</title>
+<style>
+  /* شاشة وقتي للتابلت: تطبيق «وقتي للتابلت» يعرضها فوق كل شي.
+     وضع «full» = شاشة القفل/الصلاة/الرسائل تغطي الشاشة، وضع «bubble» = عداد صغير فوق اللعبة */
+  @font-face { font-family: "Amiri Quran"; src: url(media/AmiriQuran.ttf); }
+  :root { --bg:#0b1220; --card:#131c30; --line:#22304a; --fg:#f1f5f9; --muted:#94a3b8; --blue:#60a5fa; --green:#34d399; --red:#f87171; --amber:#fbbf24; color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: Tahoma, "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  body.bubble { background: transparent; }
+  [hidden] { display: none !important; }
+  button { font: 700 1rem Tahoma, sans-serif; border: 0; border-radius: 12px; padding: 12px 18px; cursor: pointer; color: var(--fg); background: var(--card); }
+  input { font: 1.3rem Tahoma, sans-serif; text-align: center; padding: 12px; border-radius: 12px; border: 0; width: 100%; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; }
+  .t1 { font-size: 1.5rem; font-weight: 700; }
+  .clock { font-size: 4rem; font-weight: 800; line-height: 1; }
+  .muted { color: var(--muted); }
+  .q { font-size: 1.5rem; font-weight: 700; margin-top: 10px; }
+  .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 8px; max-width: 900px; }
+  .card { width: 190px; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+  .av { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.5rem; color: var(--bg); }
+  .card .n { font-weight: 700; font-size: 1.2rem; } .card .s { font-size: .9rem; }
+  .bar { width: 100%; height: 7px; background: var(--line); border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; margin-right: auto; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
+  .note { max-width: 620px; text-align: center; line-height: 1.7; }
+  /* العداد فوق اللعبة */
+  #bubble { position: fixed; inset: 0; background: #0f172a; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+  #bubble .top { display: flex; align-items: center; gap: 8px; }
+  #bubble .av { width: 34px; height: 34px; font-size: 1rem; }
+  #bubble .big { font-size: 2rem; font-weight: 800; text-align: center; direction: ltr; font-variant-numeric: tabular-nums; }
+  #bubble .end { text-align: center; color: var(--muted); font-size: .75rem; }
+  #bubble .btns { display: flex; gap: 6px; } #bubble .btns button { flex: 1; padding: 6px 0; font-size: .8rem; border-radius: 8px; }
+  #mini { position: fixed; inset: 0; border-radius: 50%; background: #0f172a; border: 2px solid var(--line); display: grid; place-items: center; font-size: .8rem; font-weight: 800; direction: ltr; }
+  /* الصلاة */
+  #prayer { background: #040a14 url(media/mosque.png) center/cover; }
+  .pbox { background: #0b1424; border: 1px solid #a1874f; padding: 24px 36px; text-align: center; width: min(720px, 92vw); }
+  .pbox .k { color: #fde68a; } .pbox .h { font-size: 2.6rem; font-weight: 800; } .pbox .ay { font-family: "Amiri Quran", serif; color: #fef3c7; font-size: 1.9rem; line-height: 2.5; height: 4.6rem; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+  /* رسالة الكبير */
+  .say { background: #2563eb; padding: 26px 34px; border-radius: 14px; width: min(640px, 92vw); text-align: right; }
+  .say h3 { margin: 0; font-size: 1.5rem; } .say p { font-size: 1.6rem; margin: 12px 0; }
+  .toast { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: #0f766e; padding: 12px 18px; border-radius: 12px; max-width: 90vw; z-index: 9; text-align: right; }
+  .toast b { display: block; }
+  .lockban { background: rgba(220,38,38,.18); color: #fecaca; padding: 14px 20px; border-radius: 12px; font-weight: 800; font-size: 1.3rem; text-align: center; }
+  .dlg { position: fixed; inset: 0; background: rgba(4,10,20,.7); display: grid; place-items: center; z-index: 8; }
+  .dlg > div { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(440px, 92vw); display: flex; flex-direction: column; gap: 12px; text-align: center; }
+  .ok { background: #16a34a !important; color: #fff; } .no { background: #dc2626 !important; color: #fff; } .pri { background: #2563eb !important; color: #fff; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<audio id="aud"></audio>
+<script>
+(function () {
+  "use strict";
+  // ======== الإعدادات العامة ========
+  var FB = "https://waqti-47a62-default-rtdb.europe-west1.firebasedatabase.app/r/";
+  var q = new URLSearchParams(location.search);
+  var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
+  var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
+  var VERSION = 1;
+  var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
+  var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
+  var app = document.getElementById("app"), aud = document.getElementById("aud");
+
+  function fk(t) { return t.length >= 20 ? t : t + "-pub-feed"; }
+  function fbPath(t) { var i = t.indexOf("-res-"); return i >= 0 ? fk(t.slice(0, i) + "-res") + "/" + t.slice(i + 5) : fk(t); }
+  function fbReq(m, path, data) {
+    return fetch(FB + path + ".json", { method: m, body: data === undefined ? undefined : JSON.stringify(data) })
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); });
+  }
+  function entry(m, ti) { var e = { m: m, t: { ".sv": "timestamp" } }; if (ti) e.ti = ti; return e; }
+  function hex(b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
+  function sha(s) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)).then(hex); }
+  function norm(s) { return String(s).trim().replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; }).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }); }
+  function hashPin(p) { return sha("waqti:" + norm(p)); }
+  function h12(d) { var h = d.getHours() % 12 || 12; return h + ":" + ("0" + d.getMinutes()).slice(-2) + (d.getHours() < 12 ? " ص" : " م"); }
+  function fmt(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + ("0" + m).slice(-2) : m) + ":" + ("0" + x).slice(-2); }
+  function dur(min) { min = Math.round(min); var h = Math.floor(min / 60), m = min % 60; return (h ? h + " ساعة" : "") + (h && m ? " و " : "") + (m || !h ? m + " دقيقة" : ""); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  // ======== الحالة (محفوظة في التابلت + نسخة احتياطية في القاعدة) ========
+  var K = "waqti-tab-" + A;
+  var cfg = load(K + "-cfg", null), st = load(K + "-st", null);
+  function today() { var d = new Date(Date.now() - (cfg && cfg.day_start_hour != null ? cfg.day_start_hour : 4) * 3600000);
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function weekId() { var d = new Date(Date.now() - 4 * 3600000); d.setDate(d.getDate() - ((d.getDay() - 5 + 7) % 7));
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function freshState() { return { date: today(), used: {}, bonus: {}, blocked: [], active: null, grace: null, done: [], week_id: weekId(), week: {}, wd: {}, penalty: {} }; }
+  function persist() { save(K + "-cfg", cfg); save(K + "-st", st); }
+  function player(n) { return (cfg.players || []).filter(function (p) { return p.name === n; })[0]; }
+  function rem(n) { var p = player(n); return p ? p.mins * 60 + (st.bonus[n] || 0) - (st.used[n] || 0) : 0; }
+  function lockUntil() { var w = cfg.lock_window; return w && w.from <= Date.now() && Date.now() < w.until ? w.until : 0; }
+  function ensureDay() {
+    if (st.date !== today()) { var keep = { blocked: st.blocked, done: st.done, week_id: st.week_id, week: st.week, wd: st.wd, penalty: st.penalty };
+      st = Object.assign(freshState(), keep); st.active = null; persist(); }
+    if (st.week_id !== weekId()) {           // أسبوع جديد: نحفظ تقرير الأسبوع اللي راح (ما ينحذف)
+      var old = { week_id: st.week_id, week: st.week, wd: st.wd };
+      if (old.week_id && Object.keys(old.week || {}).length) {
+        var body = JSON.stringify(old);
+        fbReq("PUT", fk(A + "-weeklast"), entry(body)).catch(function () {});
+        fbReq("PUT", fk(A + "-weeks") + "/" + old.week_id, entry(body)).catch(function () {});
+        var parts = Object.keys(old.week).sort(function (a, b) { return old.week[b] - old.week[a]; }).map(function (n) { return n + " " + dur(old.week[n] / 60); });
+        adminMsg("📊 تقرير الأسبوع (التابلت): " + (parts.join("، ") || "ما أحد لعب"));
+      }
+      st.week_id = weekId(); st.week = {}; st.wd = {}; persist();
+    }
+  }
+
+  // ======== القاعدة: رسائل للمنظم، الحالة، الأسماء، التقرير ========
+  function adminMsg(text) { if (A) fbReq("POST", fk(A), entry(text, "وقتي · التابلت")).catch(function () {}); }
+  function reply(id, text) { if (A) fbReq("PUT", fk(A + "-res") + "/" + id, entry(text)).catch(function () {}); }
+  var lastStatus = 0;
+  function publishStatus(force) {
+    if (!A || (!force && Date.now() - lastStatus < 60000)) return;
+    lastStatus = Date.now();
+    var rows = cfg.players.map(function (p) {
+      var n = p.name, s = st.blocked.indexOf(n) >= 0 ? "blocked" : st.active === n && !lockUntil() ? "playing" : rem(n) <= 0 ? "done" : "idle";
+      return { name: n, state: s, rem: Math.max(0, Math.round(rem(n))) };
+    });
+    fbReq("PUT", fk(A + "-status"), entry(JSON.stringify({ ts: Math.floor(Date.now() / 1000), players: rows, lock_until: lockUntil() ? Math.floor(lockUntil() / 1000) : 0, device: "tablet" }))).catch(function () {});
+  }
+  var lastRoster = "";
+  function publishRoster(force) {
+    if (!A) return;
+    var body = JSON.stringify({ roster: cfg.players.map(function (p) { return p.name; }), players: cfg.players.map(function (p) { return { name: p.name, mins: p.mins, pin: !!p.pin, win: "" }; }),
+      settings: { grace_minutes: cfg.grace_minutes, warn_minutes: cfg.warn_minutes, nobody_awake_per_day: 1, day_start_hour: cfg.day_start_hour, last_wait_hours: 2, free_accounts: "" },
+      accounts: [], lock_window: cfg.lock_window || null, device: "tablet" });
+    if (!force && body === lastRoster) return;
+    lastRoster = body;
+    fbReq("PUT", fk(A + "-roster"), entry(body)).catch(function () {});
+  }
+  var lastWeek = 0;
+  function publishWeek() {
+    if (!A || Date.now() - lastWeek < 120000) return;
+    lastWeek = Date.now();
+    var body = JSON.stringify({ week_id: st.week_id, week: st.week, wd: st.wd });
+    fbReq("PUT", fk(A + "-week"), entry(body)).catch(function () {});
+    fbReq("PUT", fk(A + "-weeks") + "/" + st.week_id, entry(body)).catch(function () {});
+  }
+  function backup() { if (A) fbReq("PUT", fk(A + "-backup"), entry(JSON.stringify({ cfg: cfg, st: st }))).catch(function () {}); }
+
+  // ======== أوامر الجوال ========
+  var seen = {};
+  function takeCommands(items) {
+    Object.keys(items || {}).forEach(function (k) {
+      var v = items[k]; if (!v || !v.m || seen[k]) return; seen[k] = 1;
+      if ((v.t || 0) < Date.now() - 7 * 86400000) return;
+      var d; try { d = JSON.parse(v.m); } catch (e) { return; }
+      if (d.cmd && d.id) handle(d);
+    });
+  }
+  function listen() {
+    if (!A) return;
+    var path = FB + fk(A + "-ok") + ".json", es;
+    function open() {
+      try { es = new EventSource(path); } catch (e) { return; }
+      function h(e) { try { var d = JSON.parse(e.data); if (!d) return; var p = d.path, v = d.data, items = {};
+        if (p === "/") items = v || {}; else items[p.split("/")[1]] = v; takeCommands(items); } catch (x) {} }
+      es.addEventListener("put", h); es.addEventListener("patch", h);
+    }
+    open();
+    setInterval(function () {        // احتياط: لو الاتصال المفتوح انقطع، نشيك كل 10 ثواني
+      fetch(path + '?orderBy="$key"&limitToLast=10').then(function (r) { return r.json(); }).then(takeCommands).catch(function () {});
+    }, 10000);
+  }
+  function handle(d) {
+    var id = String(d.id), cmd = String(d.cmd), who = String(d.who || ""), ts = String(d.ts || "");
+    if (st.done.indexOf(id) >= 0) return;
+    var age = Date.now() - parseInt(ts, 10);
+    sha(cfg.admin_pin + cmd + "|" + who + "|" + ts).then(function (good) {
+      if (st.done.indexOf(id) >= 0) return;
+      st.done.push(id); st.done = st.done.slice(-500); persist();
+      if (!(age > -300000 && age < 7 * 86400000) || d.p !== good) { reply(id, "❌ الرمز غلط أو الطلب قديم"); return; }
+      var sentDay = new Date(parseInt(ts, 10) - (cfg.day_start_hour || 4) * 3600000).toDateString(), nowDay = new Date(Date.now() - (cfg.day_start_hour || 4) * 3600000).toDateString();
+      if (((/^adjust:/.test(cmd) || cmd === "reset_time" || cmd === "reset_round") && sentDay !== nowDay) || (/^(logout|say|voice)$/.test(cmd) && age > 12 * 3600000) || (cmd === "watch" && age > 120000)) {
+        reply(id, "⌛ الأمر قديم وما تنفذ"); return;
+      }
+      act(cmd, who, id);
+      publishStatus(true); publishRoster(true); backup(); render();
+    });
+  }
+  function act(cmd, who, id) {
+    var ok = function (t) { reply(id, t || "✅ تم"); };
+    if (cmd === "kick") { if (st.blocked.indexOf(who) < 0) st.blocked.push(who); if (st.active === who) endSession("🚫 المنظم طلّعك"); adminMsg("🚫 المنظم طلّع " + who + " من التابلت ومنعه"); ok(); }
+    else if (cmd === "allow") { st.blocked = st.blocked.filter(function (n) { return n !== who; }); delete st.penalty[who]; adminMsg("✅ المنظم سمح لـ " + who + " يدخل التابلت"); ok(); }
+    else if (cmd === "logout") { if (st.active === who) endSession("🚪 المنظم طلّعك من التابلت"); adminMsg("🚪 المنظم طلّع " + who + " من التابلت"); ok(); }
+    else if (cmd === "reset_time") { st.used[who] = 0; st.bonus[who] = 0; adminMsg("🔄 ريست لوقت " + who + " على التابلت"); ok(); }
+    else if (cmd === "reset_round") { st.used = {}; st.bonus = {}; adminMsg("🔄 ريست للكل على التابلت"); ok(); }
+    else if (cmd.indexOf("adjust:") === 0) {
+      var m = parseInt(cmd.slice(7), 10), delta = Math.max(m * 60, -Math.max(0, rem(who)));
+      st.bonus[who] = (st.bonus[who] || 0) + delta; if (st.active === who && rem(who) > 0) st.grace = null;
+      adminMsg((delta >= 0 ? "✅ المنظم زاد وقت " + who + " " + dur(delta / 60) : "المنظم نقّص من وقت " + who + " " + dur(-delta / 60)) + " على التابلت، باقي له " + dur(Math.max(0, rem(who)) / 60)); ok();
+    }
+    else if (cmd === "set_pin") { cfg.admin_pin = who; adminMsg("🔑 الكبير غيّر رمز التابلت من الجوال"); ok(); }
+    else if (cmd === "say") { showSay(who, id, 20, null); ok("✅ طلعت على شاشة التابلت"); }
+    else if (cmd === "voice") {
+      var parts = who.split(":");
+      fbReq("GET", fk(A + "-voice") + "/" + parts[0]).then(function (v) {
+        if (!v || !v.m) throw new Error();
+        return sha(v.m).then(function (h) {
+          if (h !== parts[1]) throw new Error();
+          var bin = atob(v.m), b = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+          showSay("🎤 رسالة صوتية من الكبير", id, 40, URL.createObjectURL(new Blob([b], { type: "audio/wav" })));
+          ok("✅ اشتغل الصوت على التابلت");
+        });
+      }).catch(function () { reply(id, "❌ ما قدر يشغّل الصوت"); });
+    }
+    else if (cmd === "watch") { reply(id, "❌ بث الشاشة ما يشتغل على التابلت للحين"); }
+    else if (cmd === "cfg") { cfgOp(JSON.parse(who), id); }
+    else reply(id, "❌ أمر مو معروف");
+  }
+  function cfgOp(o, id) {
+    var p = player(o.name || o.old), txt = "";
+    if (o.op === "add") { if (player(o.name)) { reply(id, "❌ فيه لاعب بنفس الاسم"); return; } cfg.players.push({ name: o.name, mins: o.mins, pin: o.pin && o.pin !== "keep" ? o.pin : "" }); txt = "أضاف لاعب: " + o.name; }
+    else if (o.op === "edit" && p) { var old = p.name; p.name = o.name; p.mins = o.mins; if (o.pin !== "keep") p.pin = o.pin || "";
+      if (old !== o.name) { ["used", "bonus"].forEach(function (k) { if (old in st[k]) { st[k][o.name] = st[k][old]; delete st[k][old]; } }); if (st.active === old) st.active = o.name; }
+      txt = "عدّل " + old + ": " + dur(o.mins) + " باليوم"; }
+    else if (o.op === "del" && p) { cfg.players = cfg.players.filter(function (x) { return x !== p; }); if (st.active === p.name) endSession(); txt = "حذف " + p.name; }
+    else if (o.op === "punish" && p) { st.penalty[p.name] = Date.now() + 7 * 86400000; if (st.blocked.indexOf(p.name) < 0) st.blocked.push(p.name); if (st.active === p.name) endSession(); txt = "⚖️ عقوبة كذب على " + p.name + " (ممنوع لين يسمح له)"; }
+    else if (o.op === "settings") { ["grace_minutes", "warn_minutes", "day_start_hour"].forEach(function (k) { if (o.set && o.set[k] != null) cfg[k] = parseInt(o.set[k], 10); }); txt = "غيّر الإعدادات"; }
+    else if (o.op === "lockwin") {
+      if (o.clear) { delete cfg.lock_window; txt = "شال قفل التابلت"; }
+      else { cfg.lock_window = { from: o.from, until: o.until }; txt = "⛔ قفل التابلت لين " + h12(new Date(o.until)); if (lockUntil() && st.active) endSession("⛔ الكبير قفل التابلت"); }
+    } else { reply(id, "❌ ما تنفذ"); return; }
+    adminMsg("الكبير " + txt + " (التابلت)"); reply(id, "✅ تم");
+  }
+
+  // ======== الجلسة ========
+  function startSession(n) {
+    st.active = n; st.grace = null; st.warned = false; persist();
+    adminMsg("🎮 دخل " + n + " على التابلت، باقي له " + dur(rem(n) / 60) + "، ينتهي الساعة " + h12(new Date(Date.now() + rem(n) * 1000)));
+    publishStatus(true); render();
+  }
+  function endSession(why) {
+    if (!st.active) return;
+    adminMsg("🚪 خرج " + st.active + " من التابلت، باقي له " + dur(Math.max(0, rem(st.active)) / 60));
+    st.active = null; st.grace = null; persist(); publishStatus(true);
+    if (why) toast(why, "", "#dc2626");
+    render();
+  }
+
+  // ======== أوقات الصلاة (أم القرى) ========
+  function prayerTimes(day) {
+    var R = Math.PI / 180, D = function (x) { return x / R; }, fix = function (a, b) { a = a - b * Math.floor(a / b); return a < 0 ? a + b : a; };
+    var jd = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86400000 + 2440587.5 - PRAYER.lng / (15 * 24);
+    function sun(j) { var Dd = j - 2451545, g = fix(357.529 + 0.98560028 * Dd, 360), qq = fix(280.459 + 0.98564736 * Dd, 360);
+      var L = fix(qq + 1.915 * Math.sin(g * R) + 0.02 * Math.sin(2 * g * R), 360), e = 23.439 - 0.00000036 * Dd;
+      var RA = D(Math.atan2(Math.cos(e * R) * Math.sin(L * R), Math.cos(L * R))) / 15;
+      return [D(Math.asin(Math.sin(e * R) * Math.sin(L * R))), qq / 15 - fix(RA, 24)]; }
+    function mid(t) { return fix(12 - sun(jd + t)[1], 24); }
+    function at(angle, t, ccw) { var dc = sun(jd + t)[0], x = (-Math.sin(angle * R) - Math.sin(dc * R) * Math.sin(PRAYER.lat * R)) / (Math.cos(dc * R) * Math.cos(PRAYER.lat * R));
+      var T = D(Math.acos(Math.max(-1, Math.min(1, x)))) / 15; return mid(t) + (ccw ? -T : T); }
+    function asr(t) { var dc = sun(jd + t)[0]; return at(-D(Math.atan(1 / (1 + Math.tan(Math.abs(PRAYER.lat - dc) * R)))), t); }
+    var t = { fajr: at(18.5, 5 / 24, true), dhuhr: mid(0.5), asr: asr(13 / 24), maghrib: at(0.833, 18 / 24) };
+    t.isha = t.maghrib + 1.5;
+    var out = {};
+    // الساعة بتوقيت السعودية من منتصف الليل، ونحوّلها لوقت حقيقي (حتى لو ساعة التابلت على منطقة ثانية)
+    var midnightKSA = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) - PRAYER.tz * 3600000;
+    Object.keys(t).forEach(function (k) { out[k] = new Date(midnightKSA + (t[k] + PRAYER.tz - PRAYER.lng / 15) * 3600000); });
+    return out;
+  }
+  var ptimes = null, pkey = "", pdone = {}, prayer = null, qlines = [];
+  fetch("media/quran_lines.json").then(function (r) { return r.json(); }).then(function (j) { qlines = j; }).catch(function () {});
+  function checkPrayer() {
+    var now = new Date(), key = now.toDateString();
+    if (key !== pkey) { pkey = key; ptimes = prayerTimes(now); pdone = {}; }
+    Object.keys(ptimes).forEach(function (k) {
+      var left = (ptimes[k] - now) / 1000;
+      if (st.active) [10, 5, 2, 1].forEach(function (m) {
+        var tag = k + m; if (left > m * 60 - 60 && left <= m * 60 && !pdone[tag]) { pdone[tag] = 1;
+          toast("🕌 " + (m > 2 ? "باقي " + m + " دقايق" : m === 2 ? "باقي دقيقتين" : "باقي دقيقة") + " على أذان " + PN[k], "احفظ لعبتك، التابلت بيوقف وقت الصلاة", "#0f766e"); }
+      });
+      if (left <= 0 && left > -90 && !pdone[k]) { pdone[k] = 1; startPrayer(k, ptimes[k]); }
+    });
+  }
+  function startPrayer(k, at) {
+    prayer = { name: PN[k], at: at, start: Date.now() };
+    aud.src = "media/quran.mp3"; aud.currentTime = 0; aud.play().catch(function () {});
+    aud.onended = function () { prayer = null; render(); };
+    adminMsg("🕌 أذان " + PN[k] + ": التابلت وقف وقت الصلاة");
+    render();
+  }
+
+  // ======== الرسائل والتنبيهات ========
+  var say = null, toastTimer = null;
+  function showSay(text, id, secs, audio) {
+    say = { text: text, id: id, left: secs, total: secs, audio: audio };
+    if (audio) { aud.src = audio; aud.play().catch(function () {}); }
+    render();
+  }
+  function answerSay(a) {
+    if (!say) return;
+    var who = st.active || "اللي ماسك التابلت", t = { ok: "👍 " + who + " جاوب: أوكي", no: "👎 " + who + " جاوب: لا", none: "⌛ ما أحد جاوب على رسالتك خلال " + say.total + " ثانية" }[a];
+    adminMsg(t + " · الرسالة: " + say.text + " (التابلت)");
+    say = null; render();
+  }
+  function toast(title, msg, color) {
+    var old = document.querySelector(".toast"); if (old) old.remove();
+    var t = el("div", "toast"); t.style.background = color || "#0f766e"; t.appendChild(el("b", null, title)); if (msg) t.appendChild(el("span", null, msg));
+    document.body.appendChild(t);
+    if (NATIVE && st.active && !say && !prayer) NATIVE.setMode("toast");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.remove(); render(); }, 5000);
+  }
+  function ask(title, fields, buttons, cb) {      // نافذة صغيرة: رمز أو تأكيد
+    var d = el("div", "dlg"), box = el("div"); box.appendChild(el("b", null, title));
+    var inputs = fields.map(function (f) { var i = el("input"); i.type = f.pass ? "password" : "text"; i.inputMode = f.num ? "numeric" : "text"; i.placeholder = f.label; box.appendChild(i); return i; });
+    var row = el("div", "row"); buttons.forEach(function (b) { var x = el("button", b[2] || "", b[0]); x.onclick = function () { d.remove(); cb(b[1], inputs.map(function (i) { return i.value; })); }; row.appendChild(x); });
+    box.appendChild(row); d.appendChild(box); document.body.appendChild(d);
+    if (NATIVE) NATIVE.setMode("full");
+    if (inputs[0]) setTimeout(function () { inputs[0].focus(); }, 100);
+  }
+
+  // ======== الرسم ========
+  var mode = "";
+  function setMode(m) { if (m !== mode) { mode = m; document.body.className = m; if (NATIVE) NATIVE.setMode(m); } }
+  var freeUntil = 0;
+  function render() {
+    if (document.querySelector(".dlg")) return;
+    app.innerHTML = "";
+    if (Date.now() < freeUntil && !prayer && !say) { setMode("hidden"); return; }
+    if (!cfg || !cfg.admin_pin) return renderSetup();
+    if (prayer) return renderPrayer();
+    if (say) return renderSay();
+    if (st.active && !lockUntil()) return renderBubble();
+    renderLock();
+  }
+  function renderLock() {
+    setMode("full");
+    var s = el("div", "screen"), now = new Date();
+    s.appendChild(el("div", "t1", "⏱  وقتي"));
+    s.appendChild(el("div", "clock", h12(now)));
+    s.appendChild(el("div", "muted", ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][now.getDay()] + " " + now.getDate() + "/" + (now.getMonth() + 1) + " · 📱 التابلت"));
+    if (lockUntil()) s.appendChild(el("div", "lockban", "⛔ الكبير قفل التابلت · يفتح " + h12(new Date(lockUntil()))));
+    s.appendChild(el("div", "q", "مين بيلعب الحين؟"));
+    var cards = el("div", "cards");
+    cfg.players.forEach(function (p) {
+      var n = p.name, r = rem(n), txt, col;
+      if (lockUntil()) { txt = "⛔ مقفل"; col = "#f87171"; }
+      else if (st.blocked.indexOf(n) >= 0) { txt = "ممنوع (المنظم)"; col = "#f87171"; }
+      else if (r <= 0) { txt = "خلص وقته"; col = "#475569"; }
+      else { txt = "باقي " + fmt(r); col = "#60a5fa"; }
+      var c = el("div", "card"); c.style.borderColor = col === "#475569" ? "" : col;
+      var av = el("div", "av", n[0]); av.style.background = col; c.appendChild(av);
+      c.appendChild(el("div", "n", n)); var sp = el("div", "s", txt); sp.style.color = col === "#475569" ? "#94a3b8" : col; c.appendChild(sp);
+      var bar = el("div", "bar"), bi = el("i"); bi.style.width = (col === "#60a5fa" ? Math.min(100, r / (p.mins * 60) * 100) : 0) + "%"; bi.style.background = col; bar.appendChild(bi); c.appendChild(bar);
+      c.onclick = function () { choose(n); };
+      cards.appendChild(c);
+    });
+    s.appendChild(cards);
+    var row = el("div", "row"), elder = el("button", null, "👑 الكبير (وقت إضافي / إعدادات)");
+    elder.onclick = elderMenu; row.appendChild(elder); s.appendChild(row);
+    s.appendChild(el("div", "muted", "النسخة " + VERSION));
+    app.appendChild(s);
+  }
+  function choose(n) {
+    if (lockUntil()) { toast("⛔ التابلت مقفل", "يفتح " + h12(new Date(lockUntil())), "#dc2626"); return; }
+    if (st.blocked.indexOf(n) >= 0) { toast("ممنوع", n + " ممنوع من المنظم", "#dc2626"); return; }
+    if (rem(n) <= 0) { toast("خلص وقتك", "اطلب من الكبير وقت إضافي", "#2563eb"); return; }
+    var p = player(n);
+    if (p.pin) ask("رمز " + n, [{ label: "الرمز", pass: true, num: true }], [["دخول", "ok", "pri"], ["إلغاء", null]], function (v, vals) {
+      if (!v) return render();
+      hashPin(vals[0]).then(function (h) { if (h === p.pin) startSession(n); else { toast("الرمز غلط", "", "#dc2626"); adminMsg("⚠️ محاولة دخول على حساب " + n + " برمز غلط (التابلت)"); render(); } });
+    });
+    else startSession(n);
+  }
+  function elderMenu() {
+    ask("رمز الكبير", [{ label: "الرمز", pass: true, num: true }], [["دخول", "ok", "pri"], ["إلغاء", null]], function (v, vals) {
+      if (!v) return render();
+      hashPin(vals[0]).then(function (h) {
+        if (h !== cfg.admin_pin) { toast("الرمز غلط", "", "#dc2626"); adminMsg("⚠️ أحد كتب رمز الكبير غلط على التابلت"); return render(); }
+        ask("وش تبي؟", [{ label: "اسم اللاعب (للوقت الإضافي)" }, { label: "كم دقيقة؟", num: true }], [["➕ أضف وقت", "add", "ok"], ["🔓 افتح التابلت (بدون حد) 10 دقايق", "free"], ["إلغاء", null]], function (a, vals2) {
+          if (a === "add") { var n = vals2[0].trim(), m = parseInt(norm(vals2[1]), 10) || 0;
+            if (!player(n) || m <= 0) { toast("اكتب اسم لاعب ودقايق", "", "#dc2626"); return render(); }
+            st.bonus[n] = (st.bonus[n] || 0) + m * 60; persist(); adminMsg("✅ الكبير أعطى " + n + " " + dur(m) + " على التابلت"); publishStatus(true); render(); }
+          else if (a === "free") { freeUntil = Date.now() + 600000; adminMsg("👑 الكبير فتح التابلت 10 دقايق بدون حد"); render(); }
+          else render();
+        });
+      });
+    });
+  }
+  function renderBubble() {
+    var r = rem(st.active), p = player(st.active), daily = p ? p.mins * 60 + (st.bonus[st.active] || 0) : 1;
+    if (hidden) { setMode("mini"); var mi = el("div"); mi.id = "mini"; mi.textContent = fmt(st.grace != null ? st.grace : r).replace(/:\d\d$/, ""); mi.onclick = function () { hidden = false; render(); }; app.appendChild(mi); return; }
+    setMode(document.querySelector(".toast") ? "toast" : "bubble");     // التنبيه يحتاج مساحة أكبر شوي
+    var col = st.grace != null ? "#f87171" : r <= (cfg.warn_minutes || 10) * 60 ? "#fbbf24" : "#34d399";
+    var b = el("div"); b.id = "bubble"; b.style.borderColor = st.grace != null ? "#f87171" : "";
+    var top = el("div", "top"), av = el("div", "av", st.active[0]); av.style.background = col;
+    var nm = el("div"); nm.appendChild(el("b", null, st.active)); nm.appendChild(el("div", "muted", st.grace != null ? "خلص وقتك! ينقفل بعد" : "باقي من وقتك اليوم"));
+    nm.lastChild.style.fontSize = ".72rem"; top.appendChild(av); top.appendChild(nm); b.appendChild(top);
+    var big = el("div", "big", fmt(st.grace != null ? st.grace : r)); big.style.color = col; b.appendChild(big);
+    var bar = el("div", "bar"), bi = el("i"); bi.style.width = Math.max(0, Math.min(100, (st.grace != null ? st.grace / ((cfg.grace_minutes || 5) * 60) : r / daily) * 100)) + "%"; bi.style.background = col; bar.appendChild(bi); b.appendChild(bar);
+    b.appendChild(el("div", "end", st.grace != null ? "احفظ لعبتك" : "ينتهي " + h12(new Date(Date.now() + Math.max(0, r) * 1000))));
+    var btns = el("div", "btns"), e1 = el("button", null, "إنهاء"), e2 = el("button", null, "إخفاء");
+    e1.onclick = function () { endSession(); }; e2.onclick = function () { hidden = true; render(); };
+    btns.appendChild(e1); btns.appendChild(e2); b.appendChild(btns);
+    app.appendChild(b);
+  }
+  var hidden = false;
+  function renderPrayer() {
+    setMode("full");
+    var s = el("div", "screen"); s.id = "prayer";
+    var box = el("div", "pbox");
+    box.appendChild(el("div", "k", "حان الآن موعد")); box.appendChild(el("div", "h", "🕌  أذان " + prayer.name));
+    box.appendChild(el("div", "muted", h12(prayer.at) + " · " + PRAYER.city));
+    var ay = el("div", "ay"); ay.id = "ayah"; box.appendChild(ay);
+    box.appendChild(el("div", null, "🔊 يُتلى الآن: سورة المؤمنون · الشيخ ياسر الدوسري"));
+    var back = el("div", "muted"); back.id = "pback"; box.appendChild(back);
+    s.appendChild(box); app.appendChild(s); syncPrayer();
+  }
+  function syncPrayer() {
+    var ay = document.getElementById("ayah"), back = document.getElementById("pback"); if (!ay || !prayer) return;
+    var pos = aud.currentTime || (Date.now() - prayer.start) / 1000, cur = qlines.filter(function (x) { return x.t <= pos + 0.2; }), qq = cur.length ? cur[cur.length - 1] : qlines[0];
+    if (qq && ay.textContent !== qq.text) ay.textContent = qq.text;
+    back.textContent = "يرجع التابلت بعد " + fmt(Math.max(0, (aud.duration || 600) - pos)) + " · وقتك واقف وما ينحسب";
+    if ((Date.now() - prayer.start) / 1000 > 660) { prayer = null; render(); }
+  }
+  function renderSay() {
+    setMode("full");
+    var s = el("div", "screen"), box = el("div", "say");
+    box.appendChild(el("h3", null, "💬 رسالة من الكبير")); box.appendChild(el("p", null, say.text)); box.appendChild(el("small", null, "جاوب خلال " + say.left + " ثانية"));
+    var row = el("div", "row"), y = el("button", "ok", "أوكي 👍"), n = el("button", "no", "لا 👎");
+    y.onclick = function () { answerSay("ok"); }; n.onclick = function () { answerSay("no"); }; row.appendChild(y); row.appendChild(n);
+    if (say.audio) { var rp = el("button", null, "🔊 عيد"); rp.onclick = function () { aud.currentTime = 0; aud.play().catch(function () {}); }; row.appendChild(rp); }
+    box.appendChild(row); s.appendChild(box); app.appendChild(s);
+  }
+  function renderSetup() {
+    setMode("full");
+    var s = el("div", "screen");
+    s.appendChild(el("div", "t1", "⏱ وقتي · إعداد التابلت"));
+    if (!A) { s.appendChild(el("p", "note", "افتح تطبيق «وقتي للتابلت» والصق فيه «رابط المنظم» من البرنامج.")); app.appendChild(s); return; }
+    s.appendChild(el("p", "note", "التابلت له وقته وإعداداته لحاله (منفصل عن الكمبيوتر). بناخذ أسماء اللاعبين من الكمبيوتر، وتقدر تغيّرها بعدين من جوالك (⚙️ الإعدادات وأنت مختار «التابلت»)."));
+    var pin1 = el("input"), pin2 = el("input"); pin1.type = pin2.type = "password"; pin1.inputMode = pin2.inputMode = "numeric";
+    pin1.placeholder = "رمز الكبير للتابلت"; pin2.placeholder = "أعد الرمز"; pin1.style.maxWidth = pin2.style.maxWidth = "360px";
+    var go = el("button", "pri", "ابدأ"), msg = el("div", "muted");
+    go.onclick = function () {
+      if (!pin1.value.trim() || norm(pin1.value) !== norm(pin2.value)) { msg.textContent = "الرمزين لازم يكونون نفس بعض"; return; }
+      msg.textContent = "يجيب الأسماء...";
+      Promise.all([hashPin(pin1.value), fbReq("GET", fk(BASE + "-roster")).catch(function () { return null; })]).then(function (r) {
+        var names = []; try { names = JSON.parse(r[1].m).players || []; } catch (e) {}
+        cfg = { admin_pin: r[0], players: names.map(function (p) { return { name: p.name, mins: p.mins || 120, pin: "" }; }), grace_minutes: 5, warn_minutes: 10, day_start_hour: 4 };
+        if (!cfg.players.length) cfg.players = [{ name: "اللاعب 1", mins: 120, pin: "" }];
+        st = freshState(); persist(); publishRoster(true); publishStatus(true); publishWeek(); backup();
+        adminMsg("📱 تجهّز التابلت وصار مربوط بجوالك");
+        render();
+      });
+    };
+    [pin1, pin2, go, msg].forEach(function (x) { s.appendChild(x); });
+    app.appendChild(s);
+  }
+
+  // ======== كل ثانية ========
+  var screenOn = true, tick = 0;
+  window.onScreen = function (on) { screenOn = !!on; };          // التطبيق يقول لنا لما الشاشة تطفي/تشتغل
+  function loop() {
+    if (!cfg || !cfg.admin_pin) return;
+    ensureDay();
+    if (say) { say.left--; if (say.left <= 0) answerSay("none"); else if (!document.querySelector(".dlg")) { var sm = document.querySelector(".say small"); if (sm) sm.textContent = "جاوب خلال " + say.left + " ثانية"; } }
+    if (st.active && !prayer && screenOn) {
+      if (lockUntil()) endSession("⛔ الكبير قفل التابلت");
+      else if (st.grace == null) {
+        st.used[st.active] = (st.used[st.active] || 0) + 1;
+        var k = today() + "|" + st.active; st.wd[k] = (st.wd[k] || 0) + 1; st.week[st.active] = (st.week[st.active] || 0) + 1;
+        var r = rem(st.active);
+        if (!st.warned && r > 0 && r <= (cfg.warn_minutes || 10) * 60) { st.warned = true; toast("تنبيه", st.active + "، باقي لك " + fmt(r) + " بس.", "#d97706"); }
+        if (r <= 0) { st.grace = (cfg.grace_minutes || 5) * 60; hidden = false; adminMsg("⏰ خلص وقت " + st.active + " على التابلت، عنده " + (cfg.grace_minutes || 5) + " دقايق مهلة"); toast("خلص وقتك!", "عندك " + (cfg.grace_minutes || 5) + " دقايق وبعدها ينقفل التابلت.", "#dc2626"); }
+      } else if (rem(st.active) > 0) st.grace = null;
+      else { st.grace--; if (st.grace <= 0) { adminMsg("⛔ انقفل التابلت على " + st.active + ": خلص وقته والمهلة"); endSession("⛔ خلص وقتك"); } }
+    }
+    if (++tick % 10 === 0) { persist(); publishRoster(); publishWeek(); }
+    if (tick % 120 === 0) backup();
+    if (st.active) publishStatus(false);
+    checkPrayer();
+    if (prayer) syncPrayer();
+    else if (!say && !document.querySelector(".dlg")) render();
+  }
+
+  // ======== البداية ========
+  if (cfg && cfg.admin_pin) { if (!st) st = freshState(); ensureDay(); }
+  else if (A) {     // التابلت انمسح؟ نرجّع من النسخة الاحتياطية
+    fbReq("GET", fk(A + "-backup")).then(function (v) {
+      if (v && v.m) { var b = JSON.parse(v.m); if (b.cfg && b.cfg.admin_pin) { cfg = b.cfg; st = b.st || freshState(); persist(); adminMsg("♻️ رجّعت إعدادات التابلت من النسخة الاحتياطية"); render(); } }
+    }).catch(function () {});
+  }
+  render(); listen();
+  if (cfg && cfg.admin_pin) { publishRoster(true); publishStatus(true); }
+  setInterval(loop, 1000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+package app.waqti.tab;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * شاشة وقتي فوق كل التطبيقات: صفحة tablet.html (من الموقع، فتتحدث بروحها) داخل نافذة فوق كل شي.
+ * الصفحة تقول لنا الوضع: full (تغطي الشاشة) / bubble (عداد صغير فوق اللعبة) / mini / toast / hidden
+ */
+public class LockService extends Service {
+    static final String SITE = "https://nawafz2011-blip.github.io/waqti/";
+    private WindowManager wm;
+    private WebView web;
+    private WindowManager.LayoutParams lp;
+    private String mode = "";
+    private String html = "";
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("waqti-tab", MODE_PRIVATE); }
+    static String link(Context c) { return prefs(c).getString("link", ""); }
+
+    static void start(Context c) {
+        Intent i = new Intent(c, LockService.class);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        foreground();
+        if (web == null && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
+            makeWindow();
+            new Thread(this::firstLoad).start();
+            registerScreen();
+            ui.postDelayed(this::checkUpdate, 30 * 60 * 1000L);
+        }
+        return START_STICKY;
+    }
+
+    private void foreground() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 26)
+            nm.createNotificationChannel(new NotificationChannel("bg", "وقتي يشتغل", NotificationManager.IMPORTANCE_MIN));
+        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "bg") : new Notification.Builder(this);
+        Notification n = b.setSmallIcon(R.drawable.ic_stat).setContentTitle("وقتي").setContentText("التابلت تحت إدارة وقتي")
+                .setOngoing(true).setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE)).build();
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(1, n);
+    }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private void makeWindow() {
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new WebViewClient());
+        web.addJavascriptInterface(new Bridge(), "WaqtiTab");
+        int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+        lp = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.RIGHT;
+        wm.addView(web, lp);
+        mode = "full";
+    }
+
+    /** وضع النافذة حسب اللي تطلبه الصفحة */
+    void applyMode(String m) {
+        if (wm == null || m.equals(mode)) return;
+        mode = m;
+        int nf = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        int base = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+        lp.x = dp(12); lp.y = dp(12);
+        switch (m) {
+            case "full":       // شاشة القفل/الصلاة/الرسالة: تغطي كل شي، وتقدر تكتب فيها (الكيبورد)
+                lp.width = lp.height = WindowManager.LayoutParams.MATCH_PARENT; lp.x = lp.y = 0; lp.flags = base; break;
+            case "bubble":     // عداد صغير فوق اللعبة: اللعبة تاخذ اللمس برا العداد
+                lp.width = dp(250); lp.height = dp(178); lp.flags = base | nf; break;
+            case "mini":
+                lp.width = dp(64); lp.height = dp(64); lp.flags = base | nf; break;
+            case "toast":
+                lp.width = dp(560); lp.height = dp(200); lp.flags = base | nf; break;
+            default:           // hidden
+                lp.width = 1; lp.height = 1; lp.flags = base | nf | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        }
+        try { wm.updateViewLayout(web, lp); } catch (Exception ignored) { }
+    }
+
+    class Bridge {
+        @JavascriptInterface public void setMode(String m) { ui.post(() -> applyMode(m == null ? "full" : m)); }
+        @JavascriptInterface public int version() { return 1; }
+    }
+
+    private String pageUrl() {
+        Uri u = Uri.parse(link(this));
+        String a = u.getQueryParameter("a"), t = u.getQueryParameter("t");
+        return SITE + "tablet.html?a=" + (a == null ? "" : a) + "&t=" + (t == null ? "" : t);
+    }
+
+    /** الصفحة: من الموقع (آخر نسخة) ونحفظها، ولو ما فيه نت ناخذ المحفوظة أو اللي داخل التطبيق */
+    private void firstLoad() {
+        File f = new File(getFilesDir(), "tablet.html");
+        String fresh = download();
+        if (fresh != null) { save(f, fresh); html = fresh; }
+        else if (f.exists()) html = read(f);
+        else html = asset();
+        ui.post(() -> web.loadDataWithBaseURL(pageUrl(), html, "text/html", "utf-8", null));
+    }
+
+    private void checkUpdate() {
+        new Thread(() -> {
+            String fresh = download();
+            if (fresh != null && !fresh.equals(html)) {
+                save(new File(getFilesDir(), "tablet.html"), fresh);
+                html = fresh;
+                ui.post(() -> web.loadDataWithBaseURL(pageUrl(), html, "text/html", "utf-8", null));
+            }
+        }).start();
+        ui.postDelayed(this::checkUpdate, 30 * 60 * 1000L);
+    }
+
+    private String download() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(SITE + "tablet.html?v=" + System.currentTimeMillis()).openConnection();
+            c.setConnectTimeout(8000); c.setReadTimeout(15000);
+            if (c.getResponseCode() != 200) return null;
+            String s = new String(readAll(c.getInputStream()), StandardCharsets.UTF_8);
+            return s.contains("وقتي") ? s : null;
+        } catch (Exception e) { return null; }
+    }
+
+    private String asset() {
+        try (InputStream in = getAssets().open("tablet.html")) { return new String(readAll(in), StandardCharsets.UTF_8); }
+        catch (Exception e) { return "<html><body style='background:#0b1220;color:#fff'>وقتي</body></html>"; }
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        return o.toByteArray();
+    }
+    private static void save(File f, String s) { try (FileOutputStream o = new FileOutputStream(f)) { o.write(s.getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { } }
+    private static String read(File f) { try (InputStream in = new java.io.FileInputStream(f)) { return new String(readAll(in), StandardCharsets.UTF_8); } catch (Exception e) { return ""; } }
+
+    /** الشاشة طفت/اشتغلت: الوقت ما ينحسب والشاشة طافية */
+    private void registerScreen() {
+        IntentFilter f = new IntentFilter(); f.addAction(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                boolean on = Intent.ACTION_SCREEN_ON.equals(i.getAction());
+                if (web != null) web.evaluateJavascript("window.onScreen && window.onScreen(" + on + ")", null);
+            }
+        }, f);
+    }
+
+    @Override public void onDestroy() {
+        try { if (wm != null && web != null) wm.removeView(web); } catch (Exception ignored) { }
+        super.onDestroy();
+        start(this);                     // لو انقفل: نرجع على طول
+    }
+}

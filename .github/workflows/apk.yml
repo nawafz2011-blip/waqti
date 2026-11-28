@@ -2,7 +2,7 @@ name: Android APK
 on:
   push:
     branches: [ccr-8b9f1bcf-7vtkhv]
-    paths: ["android/**", ".github/workflows/apk.yml"]
+    paths: ["android/**", "tablet.html", ".github/workflows/apk.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,13 +15,18 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
+      - run: mkdir -p android/tablet/src/main/assets && cp tablet.html android/tablet/src/main/assets/tablet.html
       - run: gradle -p android assembleRelease --no-daemon
-      - run: cp android/app/build/outputs/apk/release/app-release.apk waqti.apk
+      - run: |
+          cp android/app/build/outputs/apk/release/app-release.apk waqti.apk
+          cp android/tablet/build/outputs/apk/release/tablet-release.apk waqti-tablet.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: apk
           target_commitish: ${{ github.sha }}
-          name: تطبيق وقتي للأندرويد
-          body: "نزّل waqti.apk وثبّته. (نسخة ${{ github.run_number }})"
-          files: waqti.apk
+          name: تطبيقات وقتي للأندرويد
+          body: "waqti.apk = تطبيق المنظم (جوالك) · waqti-tablet.apk = وقتي للتابلت. (نسخة ${{ github.run_number }})"
+          files: |
+            waqti.apk
+            waqti-tablet.apk
           make_latest: true
