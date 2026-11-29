@@ -83,6 +83,8 @@ public class MainActivity extends Activity {
         boolean isAdmin = dpm.isAdminActive(admin);
         boolean notif = ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled();
         boolean huawei = LockService.prefs(this).getBoolean("huawei_done", false);
+        boolean bootKnown = LockService.prefs(this).getBoolean("boot_known", false);
+        boolean bootAuto = LockService.prefs(this).getBoolean("boot_auto", false);
 
         step("١)", "الرابط", true, null, null);
         step("٢)", "الظهور فوق التطبيقات", overlay, "عشان شاشة القفل تطلع فوق الألعاب", () ->
@@ -91,9 +93,11 @@ public class MainActivity extends Activity {
             try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
             catch (Exception e) { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
         });
-        step("٤)", "هواوي: تشغيل التطبيقات", huawei ? Boolean.TRUE : null,
-                "الإعدادات ← البطارية ← تشغيل التطبيقات ← «وقتي للتابلت» ← طفّ «إدارة تلقائية» وشغّل الثلاث خيارات ← موافق", this::openHuawei);
-        if (!huawei) box.addView(button("✅ سويت خطوة هواوي", () -> { LockService.prefs(this).edit().putBoolean("huawei_done", true).apply(); draw(); }));
+        String hw = "الإعدادات ← البطارية ← تشغيل التطبيقات ← «وقتي للتابلت» ← طفّ «إدارة تلقائية» وشغّل الثلاث خيارات ← موافق";
+        if (bootKnown && !bootAuto) hw = "⚠️ بعد آخر إعادة تشغيل، وقتي ما اشتغل بروحه! " + hw + "، وبعدين أعد تشغيل التابلت عشان نتأكد";
+        else if (bootKnown) hw = "بعد آخر إعادة تشغيل، وقتي اشتغل بروحه";
+        step("٤)", "هواوي: تشغيل التطبيقات", bootKnown ? Boolean.valueOf(bootAuto) : huawei ? Boolean.TRUE : null, hw, this::openHuawei);
+        if (!huawei && !bootKnown) box.addView(button("✅ سويت خطوة هواوي", () -> { LockService.prefs(this).edit().putBoolean("huawei_done", true).apply(); draw(); }));
         step("٥)", "منع حذف التطبيق (مدير الجهاز)", isAdmin, "عشان ما ينحذف وقتي بسهولة", () -> {
             Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
             i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin);

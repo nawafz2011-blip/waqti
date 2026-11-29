@@ -61,6 +61,28 @@ public class LockService extends Service {
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("waqti-tab", MODE_PRIVATE); }
     static String link(Context c) { return prefs(c).getString("link", ""); }
 
+    /** عدد مرات تشغيل التابلت (من النظام) عشان نعرف إذا انعاد تشغيله */
+    static long bootCount(Context c) {
+        try { return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT); }
+        catch (Exception e) { return -2; }
+    }
+    private volatile String bootNews = "";
+
+    /** أول ما يشتغل وقتي: هل هذا تشغيل جديد للتابلت؟ واشتغل بروحه ولا أحد فتحه؟ */
+    private void checkBoot() {
+        SharedPreferences p = prefs(this);
+        long k = bootCount(this), seen = p.getLong("seen_boot", -1);
+        if (k < 0 || seen == k) return;
+        boolean auto = p.getLong("auto_boot", -9) == k;
+        p.edit().putLong("seen_boot", k).apply();
+        if (seen == -1) return;                     // أول مرة بعد التثبيت: ما نعرف شي للحين
+        p.edit().putBoolean("boot_known", true).putBoolean("boot_auto", auto).apply();
+        try {
+            bootNews = new org.json.JSONObject().put("auto", auto)
+                    .put("mins", android.os.SystemClock.elapsedRealtime() / 60000).toString();
+        } catch (Exception ignored) { }
+    }
+
     static void start(Context c) {
         Intent i = new Intent(c, LockService.class);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
@@ -74,6 +96,7 @@ public class LockService extends Service {
             web.evaluateJavascript("window.relock && window.relock()", null);
             return START_STICKY;
         }
+        checkBoot();
         if (web == null && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
             makeWindow();
             new Thread(this::firstLoad).start();
@@ -149,7 +172,9 @@ public class LockService extends Service {
 
     class Bridge {
         @JavascriptInterface public void setMode(String m) { ui.post(() -> applyMode(m == null ? "full" : m)); }
-        @JavascriptInterface public int version() { return 4; }
+        @JavascriptInterface public int version() { return 5; }
+        /** خبر إعادة التشغيل (مرة وحدة): {"auto":true/false,"mins":..} أو فاضي */
+        @JavascriptInterface public String bootNews() { String s = bootNews; bootNews = ""; return s; }
         /** كل التطبيقات اللي لها أيقونة في التابلت: [{p: الحزمة, n: الاسم}] */
         @JavascriptInterface public String apps() { return appList(); }
         /** التطبيقات الممنوعة الحين (الصفحة تحسبها: «ممنوع دايم» + «بدون وقت» لما ما أحد يلعب) */

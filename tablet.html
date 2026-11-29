@@ -64,7 +64,7 @@
   var q = new URLSearchParams(location.search);
   var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
   var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
-  var VERSION = 4;
+  var VERSION = 5;
   var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
   var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
   var app = document.getElementById("app"), aud = document.getElementById("aud");
@@ -584,6 +584,12 @@
     }
     if (++tick % 10 === 0) { persist(); publishRoster(); publishWeek(); }
     if (tick % 120 === 0) backup();
+    if (tick % 5 === 3 && NATIVE && NATIVE.bootNews) {               // التابلت انعاد تشغيله: نبلّغ المنظم
+      var bn = NATIVE.bootNews();
+      if (bn) { try { bn = JSON.parse(bn); } catch (e) { bn = null; }
+        if (bn) adminMsg(bn.auto ? "🔄 التابلت انعاد تشغيله ووقتي اشتغل بروحه ✅"
+          : "⚠️ التابلت انعاد تشغيله ووقتي ما اشتغل بروحه! اشتغل بس لما أحد فتحه بعد " + dur(bn.mins) + ". سوّ خطوة ٤ (هواوي: تشغيل التطبيقات)"); }
+    }
     if (tick % 60 === 5 && NATIVE && NATIVE.updateReady) {          // نبلّغ الكبير مرة وحدة لكل تحديث
       var uv = NATIVE.updateReady();
       if (uv > 0 && load(K + "-updmsg", 0) !== uv) { save(K + "-updmsg", uv); adminMsg("⬆️ فيه تحديث لتطبيق التابلت (نسخة " + uv + "). في التابلت: «👑 الكبير» ← رمزك ← «⬆️ ثبّت تحديث التطبيق»"); }
