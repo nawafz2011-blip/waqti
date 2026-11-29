@@ -294,6 +294,18 @@
   var BASE_ADMIN = admin, DEV = "pc";
   try { DEV = localStorage.getItem("waqti-dev-" + BASE_ADMIN) === "tab" ? "tab" : "pc"; } catch (e) {}
   if (admin && DEV === "tab") admin = BASE_ADMIN + "-tab";
+  // 📱 لما التابلت مختار: كل كلمة «الكمبيوتر» في الصفحة تصير «التابلت» (إلا زر الاختيار)
+  if (DEV === "tab") {
+    var tabWord = function (n) {
+      if (n.nodeType === 3) { if (/الكمبيوتر|للكمبيوتر|البرنامج/.test(n.nodeValue) && !(n.parentNode && n.parentNode.closest && n.parentNode.closest("#devsw")))
+        n.nodeValue = n.nodeValue.replace(/للكمبيوتر/g, "للتابلت").replace(/الكمبيوتر/g, "التابلت").replace(/البرنامج/g, "تطبيق التابلت"); }
+      else if (n.childNodes) for (var i = 0; i < n.childNodes.length; i++) tabWord(n.childNodes[i]);
+    };
+    new MutationObserver(function (ms) { ms.forEach(function (m) { if (m.type === "characterData") tabWord(m.target); else m.addedNodes.forEach(tabWord); }); })
+      .observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+    document.addEventListener("DOMContentLoaded", function () { tabWord(document.body); });
+    tabWord(document.body || document.documentElement);
+  }
   var hidden = 0, keyP = null;
   function unhex(h) { var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; }
   if (pk && window.crypto && crypto.subtle) {

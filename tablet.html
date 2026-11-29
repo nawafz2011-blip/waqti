@@ -64,7 +64,7 @@
   var q = new URLSearchParams(location.search);
   var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
   var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
-  var VERSION = 5;
+  var VERSION = 6;
   var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
   var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
   var app = document.getElementById("app"), aud = document.getElementById("aud");
@@ -116,7 +116,27 @@
   }
 
   // ======== القاعدة: رسائل للمنظم، الحالة، الأسماء، التقرير ========
-  function adminMsg(text) { if (A) fbReq("POST", fk(A), entry(text, "وقتي · التابلت")).catch(function () {}); }
+  // رسائل المنظم: تروح لمكان التابلت + مكان المنظم العام (عشان يجي إشعار بالجوال).
+  // لو ما فيه نت تنحفظ وتنرسل أول ما يرجع، ومعها الساعة اللي صارت فيها
+  var outbox = load(K + "-outbox", []), sending = false;
+  function adminMsg(text) { if (!A) return; outbox.push({ m: text, at: Date.now() }); outbox = outbox.slice(-50); save(K + "-outbox", outbox); flushOutbox(); }
+  function flushOutbox() {
+    if (sending || !outbox.length) return;
+    sending = true;
+    var o = outbox[0], late = Date.now() - o.at > 120000, m = o.m + (late ? " (صار الساعة " + h12(new Date(o.at)) + ")" : "");
+    Promise.all([fbReq("POST", fk(A), entry(m, "وقتي · التابلت")), fbReq("POST", fk(BASE), entry((/^📱/.test(m) ? "" : "📱 ") + m, "وقتي · التابلت"))]).then(function () {
+      outbox.shift(); save(K + "-outbox", outbox); sending = false; flushOutbox();
+    }).catch(function () { sending = false; });
+  }
+  // النت: نعرف إنه شغال من الفحص اللي كل 10 ثواني. لو انقطع أكثر من دقيقتين نبلّغ المنظم لما يرجع
+  var netOk = Date.now(), netOffSince = 0;
+  function netGood() {
+    if (netOffSince) { var mins = (Date.now() - netOffSince) / 60000;
+      adminMsg("📴 التابلت كان بدون نت " + dur(mins) + " (من " + h12(new Date(netOffSince)) + " لين " + h12(new Date()) + ")" + (st && st.active ? " · كان يلعب: " + st.active : "") + ". الأوامر اللي أرسلتها وقتها تتنفذ الحين");
+      netOffSince = 0; }
+    netOk = Date.now(); flushOutbox();
+  }
+  setInterval(function () { if (!netOffSince && Date.now() - netOk > 120000) netOffSince = netOk; }, 5000);
   function reply(id, text) { if (A) fbReq("PUT", fk(A + "-res") + "/" + id, entry(text)).catch(function () {}); }
   var lastStatus = 0;
   function publishStatus(force) {
@@ -170,7 +190,7 @@
     }
     open();
     setInterval(function () {        // احتياط: لو الاتصال المفتوح انقطع، نشيك كل 10 ثواني
-      fetch(path + '?orderBy="$key"&limitToLast=10').then(function (r) { return r.json(); }).then(takeCommands).catch(function () {});
+      fetch(path + '?orderBy="$key"&limitToLast=10').then(function (r) { if (!r.ok) throw 0; netGood(); return r.json(); }).then(takeCommands).catch(function () {});
     }, 10000);
   }
   function handle(d) {
@@ -238,7 +258,7 @@
     }
     else if (o.op === "lockwin") {
       if (o.clear) { delete cfg.lock_window; txt = "شال قفل التابلت"; }
-      else { cfg.lock_window = { from: o.from, until: o.until }; txt = "⛔ قفل التابلت لين " + h12(new Date(o.until)); if (lockUntil() && st.active) endSession("⛔ الكبير قفل التابلت"); }
+      else { cfg.lock_window = { from: o.from, until: o.until }; txt = "⛔ قفل التابلت لين " + h12(new Date(o.until)); if (lockUntil()) { freeUntil = 0; if (st.active) endSession("⛔ الكبير قفل التابلت"); } }
     } else { reply(id, "❌ ما تنفذ"); return; }
     adminMsg("الكبير " + txt + " (التابلت)"); reply(id, "✅ تم"); publishRoster(true);
   }
@@ -570,6 +590,7 @@
   function loop() {
     if (!cfg || !cfg.admin_pin) return;
     ensureDay();
+    if (freeUntil && lockUntil()) freeUntil = 0;                   // قفل المنظم أقوى من «10 دقايق بدون حد»
     if (say) { say.left--; if (say.left <= 0) answerSay("none"); else if (!document.querySelector(".dlg")) { var sm = document.querySelector(".say small"); if (sm) sm.textContent = "جاوب خلال " + say.left + " ثانية"; } }
     if (st.active && !prayer && screenOn) {
       if (lockUntil()) endSession("⛔ الكبير قفل التابلت");
