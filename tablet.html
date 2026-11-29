@@ -64,7 +64,7 @@
   var q = new URLSearchParams(location.search);
   var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
   var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
-  var VERSION = 6;
+  var VERSION = 7;
   var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
   var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
   var app = document.getElementById("app"), aud = document.getElementById("aud");
@@ -98,6 +98,8 @@
   function persist() { save(K + "-cfg", cfg); save(K + "-st", st); }
   function player(n) { return (cfg.players || []).filter(function (p) { return p.name === n; })[0]; }
   function rem(n) { var p = player(n); return p ? p.mins * 60 + (st.bonus[n] || 0) - (st.used[n] || 0) : 0; }
+  function hd(ms) { var d = new Date(ms), t = new Date(); return (d.toDateString() === t.toDateString() ? "" : d.toDateString() === new Date(t.getTime() + 86400000).toDateString() ? "بكرة " : d.getDate() + "/" + (d.getMonth() + 1) + " ") + h12(d); }
+  function lockRange() { var w = cfg.lock_window || {}; return "من " + hd(w.from) + " لين " + hd(w.until); }
   function lockUntil() { var w = cfg.lock_window; return w && w.from <= Date.now() && Date.now() < w.until ? w.until : 0; }
   function ensureDay() {
     if (st.date !== today()) { var keep = { blocked: st.blocked, done: st.done, week_id: st.week_id, week: st.week, wd: st.wd, penalty: st.penalty };
@@ -258,7 +260,7 @@
     }
     else if (o.op === "lockwin") {
       if (o.clear) { delete cfg.lock_window; txt = "شال قفل التابلت"; }
-      else { cfg.lock_window = { from: o.from, until: o.until }; txt = "⛔ قفل التابلت لين " + h12(new Date(o.until)); if (lockUntil()) { freeUntil = 0; if (st.active) endSession("⛔ الكبير قفل التابلت"); } }
+      else { cfg.lock_window = { from: Math.max(o.from, Date.now()), until: o.until }; txt = "⛔ قفل التابلت " + lockRange(); if (lockUntil()) { freeUntil = 0; if (st.active) endSession("⛔ الكبير قفل التابلت"); } }
     } else { reply(id, "❌ ما تنفذ"); return; }
     adminMsg("الكبير " + txt + " (التابلت)"); reply(id, "✅ تم"); publishRoster(true);
   }
@@ -400,7 +402,7 @@
     s.appendChild(el("div", "t1", "⏱  وقتي"));
     s.appendChild(el("div", "clock", h12(now)));
     s.appendChild(el("div", "muted", ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][now.getDay()] + " " + now.getDate() + "/" + (now.getMonth() + 1) + " · 📱 التابلت"));
-    if (lockUntil()) s.appendChild(el("div", "lockban", "⛔ الكبير قفل التابلت · يفتح " + h12(new Date(lockUntil()))));
+    if (lockUntil()) s.appendChild(el("div", "lockban", "⛔ الكبير قفل التابلت " + lockRange()));
     s.appendChild(el("div", "q", "مين بيلعب الحين؟"));
     var cards = el("div", "cards");
     cfg.players.forEach(function (p) {
@@ -425,7 +427,7 @@
     app.appendChild(s);
   }
   function choose(n) {
-    if (lockUntil()) { toast("⛔ التابلت مقفل", "يفتح " + h12(new Date(lockUntil())), "#dc2626"); return; }
+    if (lockUntil()) { toast("⛔ التابلت مقفل", lockRange(), "#dc2626"); return; }
     if (st.blocked.indexOf(n) >= 0) { toast("ممنوع", n + " ممنوع من المنظم", "#dc2626"); return; }
     if (rem(n) <= 0) { toast("خلص وقتك", "اطلب من الكبير وقت إضافي", "#2563eb"); return; }
     var p = player(n);

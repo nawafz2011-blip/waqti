@@ -32,7 +32,7 @@ import urllib.request
 IS_WIN = sys.platform.startswith("win")
 
 # ---- التحديث التلقائي: كل دقيقة يشيك على النسخة اللي في الرابط، وإذا أحدث يتحدث ويعيد تشغيل نفسه
-VERSION = 67
+VERSION = 68
 CHANGES = ("🕌 شاشة الصلاة: أجزاء الآيات تطلع بدون أي إضافة، والحركات تحت الحروف ما تنقص.")
 MSGS_URL = "https://nawafz2011-blip.github.io/waqti/msgs.html"
 PAGES_URL = "https://nawafz2011-blip.github.io/waqti/"
@@ -1678,7 +1678,7 @@ class App:
             rem = self.remaining(p["name"])
             lu = self.lock_until()
             if lu:
-                txt, color = f'{p["name"]}\n⛔ مقفل لين {self.lock_text(lu)}', BAD
+                txt, color = f'{p["name"]}\n⛔ مقفل {self.lock_range()}', BAD
             elif p["name"] in (self.state.get("blocked") or []):
                 txt, color = f'{p["name"]}\nممنوع (المنظم)', BAD
             elif self.is_open(p["name"]):
@@ -1717,7 +1717,7 @@ class App:
         else:
             rt = "دور جديد: الكل عنده وقته كامل"
         if self.lock_until():
-            rt = f"⛔ الكبير قفل الجهاز على الكل · يفتح {self.lock_text(self.lock_until())}"
+            rt = f"⛔ الكبير قفل الجهاز على الكل {self.lock_range()}"
         if getattr(self, "pending_req", None):
             rt += "     ·     📨 بانتظار موافقة المنظم"
         self.round_lbl.configure(text=rt)
@@ -1780,7 +1780,7 @@ class App:
             return
         lu = self.lock_until()
         if lu:
-            self.info("⛔ الجهاز مقفل", f"الكبير قفل الجهاز على الكل.\nيفتح {self.lock_text(lu)}")
+            self.info("⛔ الجهاز مقفل", f"الكبير قفل الجهاز على الكل\n{self.lock_range()}")
             return
         self.save_state()                         # آخر الأوقات من الحسابات الثانية
         if p.get("pin"):
@@ -1869,6 +1869,12 @@ class App:
         except Exception:
             pass
         return None
+
+    def lock_range(self):
+        """«من 8:30 م لين 9:00 م» للقفل الحالي"""
+        w = self.cfg.get("lock_window") or {}
+        fr = max(int(w.get("from", 0)) / 1000, w.get("set_at", 0) or 0)
+        return f"من {self.lock_text(fr)} لين {self.lock_text(int(w.get('until', 0)) / 1000)}"
 
     def lock_text(self, until):
         d = datetime.datetime.fromtimestamp(until)
@@ -2053,10 +2059,9 @@ class App:
             fr, un = int(d.get("from", 0)), int(d.get("until", 0))
             if un <= max(fr, time.time() * 1000) or un - fr > 31 * 86400 * 1000:
                 return "❌ وقت الفتح لازم يكون بعد وقت القفل (وبحد أقصى شهر)"
-            self.cfg["lock_window"] = {"from": fr, "until": un}
+            self.cfg["lock_window"] = {"from": fr, "until": un, "set_at": int(time.time())}
             self.save_cfg()
-            f_txt = "الحين" if fr <= time.time() * 1000 + 60000 else self.lock_text(fr / 1000)
-            return f"⛔ الكبير قفل الجهاز على الكل: من {f_txt} لين {self.lock_text(un / 1000)}"
+            return f"⛔ الكبير قفل الجهاز على الكل {self.lock_range()}"
         if op == "settings":
             new = {}
             for k, v in (d.get("set") or {}).items():
@@ -3269,10 +3274,10 @@ class App:
             name = self.active
             if name and self.lock_until():
                 lu = self.lock_until()
-                self.log("lock_window", f"⛔ الجهاز انقفل على {name}: الكبير قفله لين {self.lock_text(lu)}", name, notify=True)
+                self.log("lock_window", f"⛔ الجهاز انقفل على {name}: الكبير قفله {self.lock_range()}", name, notify=True)
                 beep()
                 self.close_session()
-                self.info("⛔ الجهاز مقفل", f"الكبير قفل الجهاز على الكل.\nيفتح {self.lock_text(lu)}")
+                self.info("⛔ الجهاز مقفل", f"الكبير قفل الجهاز على الكل\n{self.lock_range()}")
                 name = None
             if name:
                 if self.grace_left is None:

@@ -476,7 +476,8 @@
       var stale = age > 180 && lastStatus.players.some(function (p) { return p.state === "playing"; });
       if (lastStatus.lock_until && lastStatus.lock_until * 1000 > Date.now()) {
         var lb = document.createElement("div"); lb.className = "lockban";
-        lb.textContent = "⛔ الجهاز مقفل على الكل لين " + fmtWhen(lastStatus.lock_until * 1000); nowl.appendChild(lb);
+        var lw = cfgInfo && cfgInfo.lock_window;
+        lb.textContent = "⛔ الجهاز مقفل على الكل " + (lw && lw.from ? "من " + fmtWhen(Math.max(lw.from, (lw.set_at || 0) * 1000)) + " " : "") + "لين " + fmtWhen(lastStatus.lock_until * 1000); nowl.appendChild(lb);
       }
       lastStatus.players.forEach(function (p) {
         if (stale && p.state === "playing") {
@@ -684,7 +685,7 @@
       if (isNaN(fr)) { lknote.className = "st bad"; lknote.textContent = "اختر وقت القفل"; return; }
       lknote.textContent = "";
       confirmCfg({ op: "lockwin", from: Math.round(fr), until: Math.round(un) },
-        "⛔ تقفل الجهاز على الكل " + (fr > Date.now() + 60000 ? "من " + fmtWhen(fr) : "من الحين") + " لين " + fmtWhen(un) + "؟ (اللي يلعب يطلع)");
+        "⛔ تقفل الجهاز على الكل " + (fr > Date.now() + 60000 ? "من " + fmtWhen(fr) : "من الحين (" + fmtWhen(Date.now()) + ")") + " لين " + fmtWhen(un) + "؟ (اللي يلعب يطلع)");
     };
     document.getElementById("lk_clear").onclick = function () { confirmCfg({ op: "lockwin", clear: true }, "🔓 تشيل قفل الجهاز؟"); };
     document.getElementById("s_save").onclick = function () {
