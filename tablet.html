@@ -64,7 +64,7 @@
   var q = new URLSearchParams(location.search);
   var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
   var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
-  var VERSION = 7;
+  var VERSION = 8;
   var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
   var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
   var app = document.getElementById("app"), aud = document.getElementById("aud");
@@ -138,7 +138,8 @@
       netOffSince = 0; }
     netOk = Date.now(); flushOutbox();
   }
-  setInterval(function () { if (!netOffSince && Date.now() - netOk > 120000) netOffSince = netOk; }, 5000);
+  // نعتبره بدون نت بس لو الفحص فشل فعلاً (مو لو الشاشة طافية والفحص وقف)
+  function netBad() { if (!netOffSince && screenOn && Date.now() - netOk > 120000) netOffSince = netOk; }
   function reply(id, text) { if (A) fbReq("PUT", fk(A + "-res") + "/" + id, entry(text)).catch(function () {}); }
   var lastStatus = 0;
   function publishStatus(force) {
@@ -192,7 +193,7 @@
     }
     open();
     setInterval(function () {        // احتياط: لو الاتصال المفتوح انقطع، نشيك كل 10 ثواني
-      fetch(path + '?orderBy="$key"&limitToLast=10').then(function (r) { if (!r.ok) throw 0; netGood(); return r.json(); }).then(takeCommands).catch(function () {});
+      fetch(path + '?orderBy="$key"&limitToLast=10').then(function (r) { if (!r.ok) throw 0; netGood(); return r.json(); }).then(takeCommands).catch(netBad);
     }, 10000);
   }
   function handle(d) {
@@ -588,7 +589,7 @@
 
   // ======== كل ثانية ========
   var screenOn = true, tick = 0;
-  window.onScreen = function (on) { screenOn = !!on; };          // التطبيق يقول لنا لما الشاشة تطفي/تشتغل
+  window.onScreen = function (on) { screenOn = !!on; if (on) netOk = Date.now(); };    // الشاشة اشتغلت: الواي فاي ياخذ ثواني يرجع          // التطبيق يقول لنا لما الشاشة تطفي/تشتغل
   function loop() {
     if (!cfg || !cfg.admin_pin) return;
     ensureDay();
