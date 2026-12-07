@@ -64,7 +64,7 @@
   var q = new URLSearchParams(location.search);
   var BASE = q.get("a") || "", A = BASE ? BASE + "-tab" : "";     // التابلت له مكانه الخاص (منفصل عن الكمبيوتر)
   var NATIVE = window.WaqtiTab || null;                            // جسر تطبيق الأندرويد (لو موجود)
-  var VERSION = 8;
+  var VERSION = 9;
   var PRAYER = { lat: 26.96, lng: 49.57, tz: 3, city: "الجبيل الصناعية" };
   var PN = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
   var app = document.getElementById("app"), aud = document.getElementById("aud");
@@ -373,7 +373,7 @@
   }
   function ask(title, fields, buttons, cb) {      // نافذة صغيرة: رمز أو تأكيد
     var d = el("div", "dlg"), box = el("div"); box.appendChild(el("b", null, title));
-    var inputs = fields.map(function (f) { var i = el("input"); i.type = f.pass ? "password" : "text"; i.inputMode = f.num ? "numeric" : "text"; i.placeholder = f.label; box.appendChild(i); return i; });
+    var inputs = fields.map(function (f) { var i = el("input"); i.type = f.pass ? "password" : "text"; i.inputMode = f.num ? "numeric" : "text"; i.autocapitalize = "off"; i.autocomplete = "off"; i.placeholder = f.label; box.appendChild(i); return i; });
     var row = el("div", "row"); buttons.forEach(function (b) { var x = el("button", b[2] || "", b[0]); x.onclick = function () { d.remove(); cb(b[1], inputs.map(function (i) { return i.value; })); }; row.appendChild(x); });
     box.appendChild(row); d.appendChild(box); document.body.appendChild(d);
     if (NATIVE) NATIVE.setMode("full");
@@ -432,14 +432,14 @@
     if (st.blocked.indexOf(n) >= 0) { toast("ممنوع", n + " ممنوع من المنظم", "#dc2626"); return; }
     if (rem(n) <= 0) { toast("خلص وقتك", "اطلب من الكبير وقت إضافي", "#2563eb"); return; }
     var p = player(n);
-    if (p.pin) ask("رمز " + n, [{ label: "الرمز", pass: true, num: true }], [["دخول", "ok", "pri"], ["إلغاء", null]], function (v, vals) {
+    if (p.pin) ask("رمز " + n, [{ label: "الرمز", pass: true }], [["دخول", "ok", "pri"], ["إلغاء", null]], function (v, vals) {
       if (!v) return render();
       hashPin(vals[0]).then(function (h) { if (h === p.pin) startSession(n); else { toast("الرمز غلط", "", "#dc2626"); adminMsg("⚠️ محاولة دخول على حساب " + n + " برمز غلط (التابلت)"); render(); } });
     });
     else startSession(n);
   }
   function elderMenu() {
-    ask("رمز الكبير", [{ label: "الرمز", pass: true, num: true }], [["دخول", "ok", "pri"], ["إلغاء", null]], function (v, vals) {
+    ask("رمز الكبير", [{ label: "الرمز (أرقام أو حروف)", pass: true }], [["دخول", "ok", "pri"], ["إلغاء", null]], function (v, vals) {
       if (!v) return render();
       hashPin(vals[0]).then(function (h) {
         if (h !== cfg.admin_pin) { toast("الرمز غلط", "", "#dc2626"); adminMsg("⚠️ أحد كتب رمز الكبير غلط على التابلت"); return render(); }
@@ -530,7 +530,7 @@
     var list = [];
     s.appendChild(playersEditor(list, function () {}));
     s.appendChild(el("b", null, "٢) رمز الكبير للتابلت"));
-    var pin1 = el("input"), pin2 = el("input"); pin1.type = pin2.type = "password"; pin1.inputMode = pin2.inputMode = "numeric";
+    var pin1 = el("input"), pin2 = el("input"); pin1.type = pin2.type = "password"; pin1.inputMode = pin2.inputMode = "text"; pin1.autocapitalize = pin2.autocapitalize = "off";
     pin1.placeholder = "رمز الكبير"; pin2.placeholder = "أعد الرمز"; pin1.style.maxWidth = pin2.style.maxWidth = "360px";
     var go = el("button", "pri", "ابدأ"), msg = el("div", "muted");
     go.onclick = function () {
