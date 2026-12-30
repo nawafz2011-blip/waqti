@@ -32,7 +32,7 @@ import urllib.request
 IS_WIN = sys.platform.startswith("win")
 
 # ---- التحديث التلقائي: كل دقيقة يشيك على النسخة اللي في الرابط، وإذا أحدث يتحدث ويعيد تشغيل نفسه
-VERSION = 68
+VERSION = 69
 CHANGES = ("🕌 شاشة الصلاة: أجزاء الآيات تطلع بدون أي إضافة، والحركات تحت الحروف ما تنقص.")
 MSGS_URL = "https://nawafz2011-blip.github.io/waqti/msgs.html"
 PAGES_URL = "https://nawafz2011-blip.github.io/waqti/"
@@ -2248,7 +2248,7 @@ class App:
             d = json.loads(m)
         except Exception:
             return
-        if (d.get("cmd") in ("kick", "allow", "reset_time", "reset_round", "set_pin", "logout")
+        if (d.get("cmd") in ("kick", "allow", "reset_time", "reset_round", "set_pin", "force_pin", "logout")
                 or re.fullmatch(r"adjust:-?\d{1,4}", str(d.get("cmd"))) or d.get("cmd") in ("say", "watch", "cfg", "voice")) and d.get("id"):
             self.cmd_queue.append(d)
             return
@@ -2401,7 +2401,7 @@ class App:
                         d = json.loads(m)
                     except Exception:
                         continue
-                    if (d.get("cmd") in ("kick", "allow", "reset_time", "reset_round", "set_pin", "logout")
+                    if (d.get("cmd") in ("kick", "allow", "reset_time", "reset_round", "set_pin", "force_pin", "logout")
                 or re.fullmatch(r"adjust:-?\d{1,4}", str(d.get("cmd"))) or d.get("cmd") in ("say", "watch", "cfg", "voice")) and d.get("id"):
                         self.cmd_queue.append(d)
             finally:
@@ -2420,6 +2420,9 @@ class App:
         except ValueError:
             fresh = False
         good = hashlib.sha256((self.cfg["admin_pin"] + f"{cmd}|{who}|{ts}").encode()).hexdigest()
+        if cmd == "force_pin":             # نسي الرمز: رابط المنظم (السري) يكفي لرمز جديد
+            good = hashlib.sha256((self.cfg["admin_topic"] + f"{cmd}|{who}|{ts}").encode()).hexdigest()
+            cmd = "set_pin"
         res_topic = self.cfg["admin_topic"] + "-res-" + cid
         valid_target = (cmd == "reset_round" or (cmd == "set_pin" and re.fullmatch(r"[0-9a-f]{64}", who))
                         or (cmd == "say" and 0 < len(who.strip()) <= 300)

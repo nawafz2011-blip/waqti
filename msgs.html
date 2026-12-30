@@ -217,7 +217,7 @@
     <button id="showpin" class="b all" type="button">👁 نسيت الرمز؟ وريني إياه</button>
     <div id="pinbox" class="ask" hidden>
       <div class="askt">تغيير رمز الكبير</div>
-      <input id="oldpin" type="password" autocomplete="off" placeholder="الرمز الحالي">
+      <input id="oldpin" type="password" autocomplete="off" placeholder="الرمز الحالي (نسيته؟ خله فاضي)">
       <input id="newpin" type="password" autocomplete="off" placeholder="الرمز الجديد">
       <input id="newpin2" type="password" autocomplete="off" placeholder="أعد الرمز الجديد">
       <div class="row"><button id="pgo" class="b go" type="button">غيّر الرمز</button><button id="pcancel" class="b" type="button">إلغاء</button></div>
@@ -791,13 +791,15 @@
     document.getElementById("pcancel").onclick = function () { pinbox.hidden = true; };
     document.getElementById("pgo").onclick = function () {
       var o = document.getElementById("oldpin").value, n1 = document.getElementById("newpin").value, n2 = document.getElementById("newpin2").value;
-      if (!o.trim() || !n1.trim()) { pst.className = "st bad"; pst.textContent = "اكتب الرمز الحالي والجديد"; return; }
+      var forgot = !o.trim();             // خانة الرمز الحالي فاضية = نسيته
+      if (!n1.trim()) { pst.className = "st bad"; pst.textContent = "اكتب الرمز الجديد"; return; }
       if (n1 !== n2) { pst.className = "st bad"; pst.textContent = "الرمزين الجديدة مو نفس بعض"; return; }
       var ts = String(Date.now()), id = Math.random().toString(36).slice(2, 10), since = Math.floor(Date.now() / 1000) - 5;
       pst.className = "st"; pst.textContent = "يرسل...";
       Promise.all([sha("waqti:" + norm(o)), sha("waqti:" + norm(n1))]).then(function (hs) {
-        return sha(hs[0] + "set_pin|" + hs[1] + "|" + ts).then(function (p) {
-          return fbPush(admin + "-ok", { cmd: "set_pin", who: hs[1], ts: ts, id: id, p: p });
+        var c = forgot ? "force_pin" : "set_pin", key = forgot ? (DEV === "tab" ? BASE_ADMIN : admin) : hs[0];
+        return sha(key + c + "|" + hs[1] + "|" + ts).then(function (p) {
+          return fbPush(admin + "-ok", { cmd: c, who: hs[1], ts: ts, id: id, p: p });
         });
       }).then(function () {
         pst.textContent = "انرسل. ننتظر الكمبيوتر...";
