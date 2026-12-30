@@ -214,6 +214,7 @@
       <div id="spnote" class="st"></div>
     </div>
     <button id="pinbtn" class="b all" type="button">🔑 تغيير رمز الكبير</button>
+    <button id="showpin" class="b all" type="button">👁 نسيت الرمز؟ وريني إياه</button>
     <div id="pinbox" class="ask" hidden>
       <div class="askt">تغيير رمز الكبير</div>
       <input id="oldpin" type="password" autocomplete="off" placeholder="الرمز الحالي">
@@ -410,6 +411,12 @@
   if (admin) {
     document.getElementById("sub").textContent = "👑 المنظم · رسائل البيت وطلبات الريست";
     var ctl = document.getElementById("ctl"), ppl = document.getElementById("ppl"), ask = document.getElementById("ask");
+    // 👁 الرمز ينحفظ في هالجوال بس (كل ما ينجح أمر)، عشان لو نسيته
+    function keepPin(v) { try { if (v && v.trim()) localStorage.setItem("waqti-mypin-" + admin, v.trim()); } catch (e) {} }
+    document.getElementById("showpin").onclick = function () {
+      var v = null; try { v = localStorage.getItem("waqti-mypin-" + admin); } catch (e) {}
+      alert(v ? "🔑 رمز الكبير: " + v : "ما فيه رمز محفوظ في هالجوال للحين. ينحفظ أول ما يمشي معك أمر بالرمز.");
+    };
     var askt = document.getElementById("askt"), pinI = document.getElementById("pin"), st = document.getElementById("st");
     var pending = null, shownKey = null;
     ctl.hidden = false;
@@ -795,7 +802,7 @@
       }).then(function () {
         pst.textContent = "انرسل. ننتظر الكمبيوتر...";
         waitRes(admin + "-res-" + id, since, function (done) {
-          var ok = done.indexOf("✅") >= 0; pst.className = "st " + (ok ? "okc" : "bad"); pst.textContent = ok ? "✅ تغيّر الرمز" : done;
+          var ok = done.indexOf("✅") >= 0; pst.className = "st " + (ok ? "okc" : "bad"); pst.textContent = ok ? "✅ تغيّر الرمز" : done; if (ok) keepPin(n1);
           if (ok) setTimeout(function () { pinbox.hidden = true; }, 2500);
         }, function () { pst.className = "st okc"; pst.textContent = "الكمبيوتر طافي. انحفظ ✅ ويتغيّر أول ما يشتغل"; });
       }).catch(function () { pst.className = "st bad"; pst.textContent = "ما انرسل. تأكد من النت."; });
@@ -835,7 +842,7 @@
       }).then(function () {
         st.textContent = "انرسل. ننتظر الكمبيوتر...";
         waitRes(admin + "-res-" + id, since, function (done) {
-          var ok = done.indexOf("✅") >= 0; st.className = "st " + (ok ? "okc" : "bad"); st.textContent = done;
+          var ok = done.indexOf("✅") >= 0; st.className = "st " + (ok ? "okc" : "bad"); st.textContent = done; if (ok) keepPin(pinI.value);
           if (ok) setTimeout(function () { ask.hidden = true; }, 2500);
         }, function () { st.className = "st okc"; st.textContent = cmd === "watch" ? "ما أحد قدام الكمبيوتر (الشاشة مقفلة) أو هو طافي" : (cmd === "say" || cmd === "voice") ? "ما أحد قدام الكمبيوتر أو هو طافي. انحفظت ✅ وتطلع أول ما يفتح (خلال 12 ساعة)" : /^(adjust|reset)/.test(cmd) ? "الكمبيوتر طافي. انحفظ ✅ ويتنفذ أول ما يشتغل (لو اشتغل اليوم)" : "الكمبيوتر طافي. انحفظ ✅ ويتنفذ أول ما يشتغل"; });
       }).catch(function () { st.className = "st bad"; st.textContent = "ما انرسل. تأكد من النت."; });
